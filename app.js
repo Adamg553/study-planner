@@ -58,11 +58,17 @@ function slots(d){
   let{out,dry}=gen(d);if(dry&&!out.some(x=>x.ty==='new'))out=gen(d,true).out;
   const ex=examOn(d);if(ex){const e=(ex.et||540)+300;return out.filter(x=>x.s>=e).map(x=>({...x,ty:x.ty==='new'?'prac':x.ty,l:Math.min(75,x.l)}))} // exam day: nothing before it, rest after it
   return out}
+/* the blocks of a day. Today, a block that ended stays on screen until it is marked or the next one starts */
 function pick(d,done){
+  if(d!==today())return pick0(d,done);
+  const n=nowMin(),end=x=>Math.min(x.s+x.l,x.lim??1/0),on=x=>end(x)>n,last=pick0(d,done).filter(x=>x.s<=n&&!(x.s>=x.lim)).pop();
+  if(!last||on(last))return pick0(d,done,on);
+  const a=pick0(d,done,x=>on(x)||x.key===last.key);return a.some(x=>x.s>last.s&&x.s<=n&&!(x.s>=x.lim))?pick0(d,done,on):a}
+function pick0(d,done,keep){
   const T=today();if(d<T)return[];const all=slots(d),work=all.some(x=>x.wk);
   // on a shift day the shift is the study time; at home at most one new-material block
   const home=all.find(x=>!x.wk&&x.ty==='new');let a=all.filter(x=>!work||x.wk||x===home).filter(x=>!S.skip.includes(x.key)&&!done.some(e=>e.s<x.s+x.l&&x.s<e.s+e.l));
-  if(d===T)a=a.filter(x=>Math.min(x.s+x.l,x.lim??1/0)>nowMin()+10);
+  if(keep)a=a.filter(keep);
   let n=0;a.forEach(x=>{if(x.ty==='new'){n++;x.p=n===1?0:2;if(n>(S.load<=180?1:2)){x.l=Math.min(75,x.l);x.ty='prac';x.p=3.5}}else x.p=x.ty==='light'?4:x.wk?1:x.s<840?3.5:3;if(S.pins[x.key])x.p=-1});
   let cap=(examOn(d)?120:work?100:clsMin(d)>=HEAVY?150:(shf(d)?S.loadW??S.load:S.load)-clsMin(d))-done.reduce((q,e)=>q+e.l,0);
   return[...a].sort((x,y)=>x.p-y.p||x.s-y.s).filter(x=>{const q=x.p===2?75:x.l;if(x.wk)return true;if(q<=cap){cap-=q;return true}if(cap>=45&&x.p>=0){x.l=Math.floor(cap/5)*5;cap=0;return true}return false}).sort((x,y)=>x.s-y.s)}
@@ -110,7 +116,7 @@ function plan(upto){
             if(!best||sc>best.sc)best={sc,c,t,ty:t.id==='sim'?'prac':ty}}
           if(best)break}
         if(!best)continue;const{c,t,ty}=best;Object.assign(s,{pin:!!pt,vid:ty==='new'&&!!c.rec&&!(+c.rec.of&&rec[c.id]>+c.rec.of),rn:ty==='new'?rec[c.id]:0,c:c.id,t:t.id,tn:t.n,ty,stg:t.st,h:t.h||1});
-        if(!s.vid&&t.id!=='sim')s.l=Math.min(s.l,75);if(s.wk){pe=s.s+s.l+15;wm+=s.l;seen=true}got[c.id]+=s.l;hrs[c.id]+=s.l;cnt[c.id]=(cnt[c.id]||0)+1;used.add(c.id+t.id);last=c.id;if(t.id==='sim'){sims[c.id]=x.d;continue}
+        if(!s.vid&&t.id!=='sim')s.l=Math.min(s.l,75);if(s.wk){pe=Math.max(s.s+s.l+15,x.d===T?Math.ceil(nowMin()/15)*15:0);wm+=s.l;seen=true}got[c.id]+=s.l;hrs[c.id]+=s.l;cnt[c.id]=(cnt[c.id]||0)+1;used.add(c.id+t.id);last=c.id;if(t.id==='sim'){sims[c.id]=x.d;continue}
         if(ty==='new'){used.add(c.id+'new');t.ld=x.d;if(rec[c.id])rec[c.id]++;if((t.h||1)>1){t.H=t.H||t.h;t.h--;t.part=1}else t.st=1;if(sim[c.id].every(q=>q.st))end[c.id]=x.d}
         else if(ty==='prac'&&t.st&&t.st<3)t.st++;t.last=x.d}
       x.sl=x.sl.filter(s=>s.c)}
@@ -164,8 +170,9 @@ const left=c=>{const n=diff(today(),c.exam);return n>1?`<b class="d">${n}</b> י
 const byDate=()=>S.courses.filter(c=>c.exam&&c.exam>=today()).sort((a,b)=>a.exam<b.exam?-1:1);
 function dToday(){const T=today(),N=off?plan(0):R;let nx=null;for(const x of N.days)for(const s of x.sl)if(!nx)nx=s;
   const none=S.courses.some(c=>c.tp.length);
-  $('nowBox').innerHTML=nx?`<div class="nb" ${cs(nx.c)}><button id="nowB" data-now aria-expanded="${nowO}"><span><b>${esc(cn(nx.c))}</b> ${esc(tt(nx))}</span><small>${nx.d===T?(nx.s<=nowMin()?'עכשיו':'הבא היום'):'הבא, יום '+DN[wd(nx.d)]} <bdi>${hm(nx.s)}–${hm(nx.s+nx.l)}</bdi>${nx.wk?' בעבודה':''}, ${LAB[stage(nx)]}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${nowO?`<div class="nd">${acts(nx,'n')}</div>`:''}</div>`:`<p><b>${none?'סיימת את מה שתוכנן השבוע.':'עוד אין נושאים לשבץ.'}</b> ${none?'את השבוע הבא רואים במסך "שבוע".':'מוסיפים נושאים במסך "חומר".'}</p>`;
+  $('nowBox').innerHTML=nx?`<div class="nb" ${cs(nx.c)}><button id="nowB" data-now aria-expanded="${nowO}"><span><b>${esc(cn(nx.c))}</b> ${esc(tt(nx))}</span><small>${nx.d===T?(nx.s+nx.l<=nowMin()?'הסתיים ועוד לא סומן,':nx.s<=nowMin()?'עכשיו':'הבא היום'):'הבא, יום '+DN[wd(nx.d)]} <bdi>${hm(nx.s)}–${hm(nx.s+nx.l)}</bdi>${nx.wk?' בעבודה':''}, ${LAB[stage(nx)]}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${nowO?`<div class="nd">${acts(nx,'n')}</div>`:''}</div>`:`<p><b>${none?'סיימת את מה שתוכנן השבוע.':'עוד אין נושאים לשבץ.'}</b> ${none?'את השבוע הבא רואים במסך "שבוע".':'מוסיפים נושאים במסך "חומר".'}</p>`;
   const x=N.days.find(x=>x.d===sel)||N.days.find(x=>x.d===T),ex=byDate(),dn=Object.values(N.doneBy).reduce((a,b)=>a+b,0);
+  $('log').previousElementSibling.textContent=x.d<T?`למדתי ביום ${DN[wd(x.d)]} ${sd(x.d)} ולא סימנתי`:'למדתי משהו שלא היה בתכנית';
   const nx1=ex[0],n=nx1?diff(T,nx1.exam):0;
   $('todayBox').innerHTML=`<section class="w">${nx1?`<button class="nxt" data-go="exams">המבחן הבא: <b>${esc(nx1.n)}</b>, ${n>2?`בעוד ${n} ימים`:['היום','מחר','בעוד יומיים'][n]}</button>`:''}<div class="row" style="margin-bottom:14px"><h2>השבוע שלי</h2><span class="m">נעשו ${hr(dn)} מתוך ${hr(N.tot)}</span></div>${strip(N,x.d,'ht')}${dayHead(x)}${list(x)}</section>`;
   const lc=$('lc').value;$('lc').innerHTML=S.courses.map(c=>`<option value="${esc(c.id)}">${esc(c.n)}</option>`).join('');if(course(lc))$('lc').value=lc;fillT()}
@@ -214,7 +221,7 @@ function popup(D){if(!open)return'';const x='<button class="x" data-shut aria-la
     const V=day(d),w=wd(d),c=cls(d),s=V.shift,known=s&&Object.keys(SH).find(n=>SH[n][0]===s.s&&SH[n][1]===s.e),l=o.ev.reduce((a,e)=>a+e.l,0);
     return box('יום '+DN[w],`<h3>יום ${DN[w]} ${dm(d)}</h3><p class="m">${l?hr(l)+' למידה':isOff(d)?'חופש. בלי למידה.':'אין למידה ביום הזה.'}</p>${o.ex.map(c=>exam(d,c)).join('')}<div class="row acts">
     ${S.wm==='shift'?`<select id="sh${d}" data-sh="${d}" aria-label="משמרת"><option value="">בלי משמרת</option>${Object.keys(SH).map(n=>`<option value="${n}" ${n===known?'selected':''}>${n} ${hm(SH[n][0])}–${hm(SH[n][1])}</option>`).join('')}<option value="cust" ${s&&!known?'selected':''}>שעות אחרות</option></select>${s&&!known?`<input type="time" id="ss${d}" data-ss="${d}" value="${hm(s.s)}" aria-label="התחלה"><input type="time" id="se${d}" data-se="${d}" value="${hm(s.e)}" aria-label="סיום">`:''}`:''}
-    <button id="of${d}" data-off="${d}" aria-pressed="${isOff(d)}">יום חופש</button>${S.wm==='fixed'&&S.job.days.includes(w)?`<button id="nw${d}" data-nw="${d}" aria-pressed="${!V.nw}">עובד</button>`:''}</div>${c.length?`<p class="m st">שיעורים שאני הולך אליהם</p>${classList([d])}`:''}`)}
+    <button id="of${d}" data-off="${d}" aria-pressed="${isOff(d)}">יום חופש</button>${S.wm==='fixed'&&S.job.days.includes(w)?`<button id="nw${d}" data-nw="${d}" aria-pressed="${!V.nw}">עובד</button>`:''}</div>${c.length?`<p class="m st">שיעורים שאני הולך אליהם</p>${classList([d])}`:''}${d<today()?`<p class="m st">למדתי ביום הזה ולא סימנתי</p><div class="row pl"><select id="pt${d}" data-keep aria-label="נושא">${S.courses.map(c=>`<optgroup label="${esc(c.n)}">${c.tp.map(t=>`<option value="${esc(c.id+'|'+t.id)}">${esc(t.n)}</option>`).join('')}</optgroup>`).join('')}</select><label class="inl"><input type="number" id="pm${d}" min="5" max="600" step="5" value="60" data-keep> דקות</label><button data-pl="${d}">הוסף</button></div>`:''}`)}
   for(const o of D)for(const e of o.ev)if((e.dn?'u:'+e.id:e.key)===open){const n=e.dn?e.tn:tt(e);
     return box(cn(e.c),`<div class="pt" ${cs(e.c)}><i></i><h3>${esc(cn(e.c))}<span>${esc(n)}</span></h3></div><p class="m">${e.x?`יום ${DN[wd(o.d)]} ${dm(o.d)}, ${e.l} דקות`:when(o.d,e.s,e.l)}<br>${e.dn?'נעשה':LAB[stage(e)]}${e.pin?', בחירה שלך':''}</p>${e.dn?`<div class="row acts"><button data-undo="${esc(e.id)}">בטל את הסימון</button></div>`:acts(e,'w')}`)}
   open=null;return''}
@@ -281,13 +288,22 @@ function toast(t,snap){undoS=snap||null;$('toast').innerHTML=`<span>${esc(t)}</s
 const adopt=o=>{S={...copy(DEF),...copy(o)};if(CFG.onboard&&!S.setup&&!S.courses.some(c=>c.n||c.tp.length))S.courses=copy(DEF.courses);if(CFG.migrate)CFG.migrate(S);S.classes.forEach((c,i)=>{if(!c.id){let n=i;while(S.classes.some(k=>k.id==='k'+n))n++;c.id='k'+n}});const T=today();for(const k in S.pins)if(k.slice(0,10)<T)delete S.pins[k]};
 function save(quiet){if(undoS){undoS=null;$('toast').hidden=true} /* undo restores a whole snapshot, so it ends with the next change */
   if(quiet)stale=true;else draw();if(!ready){$('save').textContent='עוד לא נטען, השינוי לא נשמר';return}clearTimeout(timer);$('save').textContent='שומר…';timer=setTimeout(flush,400)}
+/* a save that failed is tried again by itself, and a bar on top says so until it works */
+let unsaved=false,tries=0;
+function warnSave(on){unsaved=on;let b=$('sv');if(!on){tries=0;if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='sv';b.setAttribute('role','alert');b.innerHTML='<span><b>השינוי האחרון עוד לא נשמר.</b> מנסה שוב לבד. לא לסגור את הדף.</span><button data-svnow>נסה עכשיו</button>';document.body.prepend(b)}}
 async function flush(){timer=0;if(!ref){try{localStorage.setItem(CFG.key,JSON.stringify(S));$('save').textContent='נשמר בדפדפן הזה'}catch(e){$('save').textContent='הדפדפן חוסם שמירה'}return}
-  if(busy){again=true;return}busy=true;try{await ref.set(copy(S));$('save').textContent='נשמר'}catch(e){$('save').textContent='השמירה נכשלה'}busy=false;if(again){again=false;flush()}}
+  if(busy){again=true;return}busy=true;let ok=true;try{await ref.set(copy(S));$('save').textContent='נשמר'}catch(e){ok=false;$('save').textContent='השמירה נכשלה'}busy=false;warnSave(!ok);
+  if(again){again=false;flush()}else if(!ok&&!timer)timer=setTimeout(flush,[3e3,1e4,3e4][Math.min(tries++,2)])}
+addEventListener('online',()=>{if(unsaved){clearTimeout(timer);flush()}});addEventListener('beforeunload',e=>{if(unsaved)e.preventDefault()});
 const setDay=(d,o)=>{const n={...day(d),...o};for(const k in n)if(n[k]==null||n[k]==='')delete n[k];if(Object.keys(n).length)S.days[d]=n;else delete S.days[d];save()};
 const find=k=>[R,...(R2?[R2]:[]),...(off?[plan(0)]:[])].flatMap(r=>r.days).flatMap(x=>x.sl).find(s=>s.key===k);
+/* something learned and not marked in time: on a past day it goes after what is already there */
+function addLog(d,c,t,l){const T=today(),p=d<T,sp=span(shf(d)),s=p?Math.max(sp?sp[0]+15:S.ws,...S.log.filter(e=>e.d===d).map(e=>e.s+e.l)):Math.max(0,nowMin()-l);finish({d,s,l,c:c.id,t:t.id,tn:t.n,ty:t.st?'prac':'new'},!t.st,1)}
+const mins=i=>{const l=Math.round(+i.value);if(l>=5&&l<=600)return l;i.focus();toast('כמה דקות למדת? מספר בין 5 ל-600.');return 0},later=(a,b)=>a&&a>b?a:b;
 function finish(b,adv,x){const was=JSON.stringify(S),c=course(b.c),t=c.tp.find(t=>t.id===b.t),e={id:uid(''),d:b.d,s:b.s,l:b.l,c:b.c,t:b.t,tn:b.vid?tt(b):b.tn,ty:b.ty};if(x)e.x=1;
-  if(t){e.pst=t.st;e.ph=t.h||1;e.pp=t.part||0;e.pld=t.ld||'';e.pla=t.last||'';if(b.ty==='new'){t.ld=b.d;t.part=1;if(adv){if(b.vid&&+c.rec.n){e.prn=c.rec.n;c.rec.n=+c.rec.n+1}if((t.h||1)>1){t.H=t.H||t.h;t.h--}else t.st=1}}
-    else if(adv&&b.ty==='prac'&&t.st&&t.st<3)t.st++;t.last=b.d}S.log.push(e);delete S.pins[b.key];open=null;nowO=false;save();toast(`נרשמו ${b.l} דקות ב${c.n}.`,was)}
+  if(t){e.pst=t.st;e.ph=t.h||1;e.pp=t.part||0;e.pld=t.ld||'';e.pla=t.last||'';if(b.ty==='new'){t.ld=later(t.ld,b.d);t.part=1;if(adv){if(b.vid&&+c.rec.n){e.prn=c.rec.n;c.rec.n=+c.rec.n+1}if((t.h||1)>1){t.H=t.H||t.h;t.h--}else t.st=1}}
+    else if(adv&&b.ty==='prac'&&t.st&&t.st<3)t.st++;t.last=later(t.last,b.d)}S.log.push(e);delete S.pins[b.key];open=null;nowO=false;save();toast(`נרשמו ${b.l} דקות ב${c.n}.`,was)}
 const tOf=q=>{const[a,i]=q.split('|'),c=course(a);return[c,c&&c.tp.find(t=>t.id===i)]};
 
 const seen=()=>{const p=$('pop');if(p){p.focus({preventScroll:true});if(!NAR.matches)p.scrollIntoView({block:'nearest'})}};
@@ -297,9 +313,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b){
   else if(q.day){sel=q.day;open=null;draw()}
   else if('now'in q){nowO=!nowO;draw()}
   else if('sh'in q)shifts(true);
+  else if(q.pl){const[c,t]=tOf($('pt'+q.pl).value||'|'),l=t&&mins($('pm'+q.pl));if(l)addLog(q.pl,c,t,l)}
+  else if('svnow'in q){clearTimeout(timer);flush()}
   else if('shut'in q)shut();
   else if('open'in q){if(open===q.open)return shut();open=q.open;draw();seen()}
-  else if(q.a==='skip'){S.skip.push(q.k);S.skip=S.skip.slice(-80);delete S.pins[q.k];open=null;save()}
+  else if(q.a==='skip'){const o=snap();S.skip.push(q.k);S.skip=S.skip.slice(-80);delete S.pins[q.k];open=null;save();toast('הקטע ירד מהתכנית.',o)}
   else if(q.a){const s=find(q.k),i=b.closest('[data-box]').querySelector('input'),l=Math.round(+i.value);if(!s)return draw();if(!(l>=5&&l<=600)){i.focus();return toast('כמה דקות למדת? מספר בין 5 ל-600.')}i.value=i.defaultValue;finish({...s,l},q.a==='ok')}
   else if(q.undo){const i=S.log.findIndex(l=>l.id===q.undo),l=S.log[i];if(!l)return;S.log.splice(i,1);const c=course(l.c),t=c&&c.tp.find(t=>t.id===l.t);if(t&&l.pst!=null){t.st=l.pst;if(l.ph)t.h=l.ph;t.part=l.pp||0;if(l.prn&&c.rec)c.rec.n=l.prn;t.ld=l.pld;t.last=l.pla}save()}
   else if(q.off){const v=!isOff(q.off);setDay(q.off,{off:v===S.offd.includes(wd(q.off))?null:v})}else if(q.cl){const[d,k]=q.cl.split('|'),all=cls(d).map(c=>c.id),on=goes(d).map(c=>c.id),v=on.includes(k)?on.filter(x=>x!==k):[...on,k],a=v.length===all.length?true:v.length?v:false;setDay(d,{att:a===!!S.attDef?null:a})}
@@ -334,7 +352,7 @@ document.addEventListener('change',e=>{const t=e.target,q=t.dataset,quiet=t.tagN
   else if(t.id==='lc')fillT()});
 document.addEventListener('focusout',()=>{if(stale)setTimeout(()=>{if(stale)draw()},400)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(VIEWS.some(v=>v[0]===h))go(h)});
-$('log').onsubmit=e=>{e.preventDefault();const c=course($('lc').value),t=c&&c.tp.find(t=>t.id===$('lt').value),l=Math.round(+$('lm').value);if(!t)return toast('קודם צריך להוסיף נושאים במסך "חומר".');finish({d:today(),s:Math.max(0,nowMin()-l),l,c:c.id,t:t.id,tn:t.n,ty:t.st?'prac':'new'},!t.st,1)};
+$('log').onsubmit=e=>{e.preventDefault();const c=course($('lc').value),t=c&&c.tp.find(t=>t.id===$('lt').value);if(!t)return toast('קודם צריך להוסיף נושאים במסך "חומר".');const l=mins($('lm'));if(l)addLog(sel&&sel<today()?sel:today(),c,t,l)};
 
 /* shifts come from the shift app, which runs unseen behind this page. It is opened only when the week's schedule is still missing here
    (from CFG.shiftDay on: next week's), or on the button. D.app = the last value the app gave.
@@ -369,7 +387,7 @@ async function shifts(hand){const id=++seq,end=ok=>{if(shRun!==id)return;clearTi
 const h0=location.hash.slice(1);if(VIEWS.some(v=>v[0]===h0))view=h0;
 if(CL){adopt({});draw();
   (async()=>{try{const[db,u]=await Promise.all([claude.use('db'),claude.use('user')]);const id=u&&await u.id();if(!db||!id)throw 0;ref=db.doc('data/users/'+id+'/state');
-    ref.onSnapshot(s=>{if(busy||timer)return;const was=canon(S);if(s.exists){adopt(s.data());ready=true;$('save').textContent='נשמר בחשבון שלך'}else if(!s.metadata||!s.metadata.fromCache){ready=true;$('save').textContent='מוכן'}
+    ref.onSnapshot(s=>{if(busy||timer||unsaved)return;const was=canon(S);if(s.exists){adopt(s.data());ready=true;$('save').textContent='נשמר בחשבון שלך'}else if(!s.metadata||!s.metadata.fromCache){ready=true;$('save').textContent='מוכן'}
       if(canon(S)!==was){const a=document.activeElement;if(a&&/^(date|time|text|number)$/.test(a.type))stale=true;else draw()}sync();if(ready&&!shAsked&&CFG.shiftApp){shAsked=true;if(shNeed())shifts()}},()=>{$('save').textContent='השמירה לא זמינה כרגע'})}catch(e){$('save').textContent='תצוגה בלבד, בלי שמירה'}})()}
 else{let o=null;try{o=JSON.parse(localStorage.getItem(CFG.key))}catch(e){}adopt(o||{});ready=true;$('save').textContent=o?'נשמר בדפדפן הזה':'';draw();
   addEventListener('storage',e=>{if(e.key===CFG.key&&e.newValue){try{adopt(JSON.parse(e.newValue));draw()}catch(x){}}})}
