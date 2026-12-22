@@ -2,7 +2,7 @@
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),copy=o=>JSON.parse(JSON.stringify(o));
 const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1)):v);
 const CFG=window.CFG,SH=CFG.shifts,CL=!!window.claude,PAL=['#c2185b','#1c5fd6','#087a6c','#b24f00','#7b3fd1','#a3321f','#3a6b12','#8a2a86'];
-const DEF={v:1,setup:false,wm:'none',job:{days:[0,1,2,3,4],s:540,e:1020},peak:'m',load:300,loadW:null,week:0,ws:540,we:1320,work:0,patrol:0,offd:[],attDef:true,classes:[],days:{},log:[],skip:[],pins:{},courses:[],...CFG.def};
+const DEF={v:1,setup:false,wm:'none',job:{days:[0,1,2,3,4],s:540,e:1020},peak:'m',load:300,loadW:null,week:0,ws:540,we:1320,weH:null,work:0,patrol:0,offd:[],attDef:true,classes:[],days:{},log:[],skip:[],pins:{},courses:[],...CFG.def};
 const DN=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'],ST=['עוד לא למדתי','למדתי, צריך תרגול','תרגלתי, שאלות מבחן','סגור'];
 const KIND={calc:'חישובי',code:'תכנות',memo:'עיוני, במילים'},HARD=['קל','סביר','בינוני','קשה','קשה מאוד'];
 /* what to do when the topic has no text of its own */
@@ -29,24 +29,30 @@ const isOff=d=>day(d).off??S.offd.includes(wd(d)),cls=d=>S.classes.filter(c=>c.w
 const span=x=>x?[x.s,x.e<=x.s?x.e+1440:x.e]:null,isPat=x=>CFG.patrol&&(/סייר/.test(x.n)||span(x)[1]-x.s>=690);
 const examsOn=d=>S.courses.filter(c=>c.exam===d),examOn=d=>examsOn(d)[0];
 
+/* with shifts the hour at home has its own limit: the general one is about nights at work */
+const homeEnd=()=>S.weH??(late0()?S.peak==='x'?S.we+1440:1440:S.we);
+/* a day with at least four hours of classes leaves room for two blocks */
+const clsMin=d=>goes(d).reduce((a,c)=>a+c.e-c.s,0),HEAVY=240;
 /* free time -> study slots */
 function gen(d,promo){
   const pv=span(shf(add(d,-1))),pe=pv?pv[1]-1440:-1,after=pe>=120,nx=shf(add(d,1)),sh=shf(d),sp=span(sh),seg=[];
-  const end=late0()?S.we+1440:S.we,he=late0()&&S.wm==='shift'&&S.peak!=='x'?1440:end,ws=after?Math.max(pe+480,840):S.ws,we=nx&&nx.s<=420?Math.min(1230,he):he;let free=[];
+  const end=late0()?S.we+1440:S.we,he=S.wm==='shift'?homeEnd():end,ws=after?Math.max(pe+480,840):S.ws,we=nx&&nx.s<=420?Math.min(1230,he):he;let free=[];
   if(!isOff(d)){ if(sp){free.push([ws,sp[0]-(sp[0]>=1080?180:90),0]);if(sp[1]<we)free.push([sp[1]+(sp[1]-sp[0]>=690?120:90),we,1])}else free.push([ws,we,0]);
     const cut=(a,b)=>{free=free.flatMap(([x,y,t])=>b<=x||a>=y?[[x,y,t]]:[[x,a,t],[b,y,t]])};cut(780,840);
-    goes(d).forEach(c=>cut(c.s-45,c.e+60));
+    goes(d).forEach(c=>cut(c.s-45,c.e+30));
     free.forEach(f=>seg.push([...f,0]))}
   const wr=sp?(isPat(sh)?S.patrol:S.work):0;if(wr)seg.push([sp[0]+15,sp[1]>1440&&late0()?Math.min(sp[1]-15,end):sp[1]-15,0,1]);
   const pk={m:[9,13],n:[12,17],e:[17,21.5],x:[20,24]}[S.peak]||[9,13],late=S.peak==='x'?24:S.peak==='e'?22:20,out=[];
   for(const[a,b,tired,wk]of seg){let t=a,sum=0;while(b-t>=45){const h=t/60;
     let ty='prac';
-    if(wk){ // most of a shift is study time: new material early in it, light after 01:00 or after 7 hours
-      if(h>=25||sum>=420||(after&&h<16))ty='light';else if(!after&&(sp[0]>=720?t-sp[0]<180&&(h<21.5||sp[1]>1440):h>=pk[0]&&h<pk[1]))ty='new'}
+    if(wk){ // most of a shift is study time: new material early in it, light after 03:00
+      if(h>=27||(after&&h<16))ty='light';else if(!after&&(sp[0]>=720?t-sp[0]<180&&(h<21.5||sp[1]>1440):h>=pk[0]&&h<pk[1]))ty='new'}
     else if(promo&&b-t>=60&&!after){ty='new';promo=false} // a work day with no sharp hours free: the first free slot takes the new material
     else if(h>=late||(after&&h<16))ty='light';else if(h>=pk[0]&&h<pk[1]&&!after&&!tired&&b-t>=60)ty='new';
     const l=ty==='light'?45:ty==='new'?Math.min(100,b-t):Math.min(75,Math.floor((b-t)/15)*15); // room for a full recorded lecture, 2 x 50 min
-    out.push({d,s:t,l,ty,wk:!!wk,key:d+'|'+t});sum+=l;t+=l+(wk&&wr<1?90:15)}}
+    out.push({d,s:t,l,ty,wk:!!wk,key:d+'|'+t});sum+=l;t+=l+(wk&&wr<1?90:15)}
+    // spare blocks: plan() closes the gaps of a shift and uses what is left at its end
+    if(wk&&wr===1){out.forEach(x=>{if(x.wk){x.lim=b;x.room=(sp[1]-sp[0])*7/8}});for(const k of[0,1])out.push({d,s:b+k,l:75,ty:'prac',wk:true,key:d+'|'+(b+k),lim:b,room:(sp[1]-sp[0])*7/8})}}
   return{out:out.sort((x,y)=>x.s-y.s),dry:!!sp&&!wr&&!after}}
 function slots(d){
   let{out,dry}=gen(d);if(dry&&!out.some(x=>x.ty==='new'))out=gen(d,true).out;
@@ -56,12 +62,12 @@ function pick(d,done){
   const T=today();if(d<T)return[];const all=slots(d),work=all.some(x=>x.wk);
   // on a shift day the shift is the study time; at home at most one new-material block
   const home=all.find(x=>!x.wk&&x.ty==='new');let a=all.filter(x=>!work||x.wk||x===home).filter(x=>!S.skip.includes(x.key)&&!done.some(e=>e.s<x.s+x.l&&x.s<e.s+e.l));
-  if(d===T)a=a.filter(x=>x.s+x.l>nowMin()+10);
+  if(d===T)a=a.filter(x=>Math.min(x.s+x.l,x.lim??1/0)>nowMin()+10);
   let n=0;a.forEach(x=>{if(x.ty==='new'){n++;x.p=n===1?0:2;if(n>(S.load<=180?1:2)){x.l=Math.min(75,x.l);x.ty='prac';x.p=3.5}}else x.p=x.ty==='light'?4:x.wk?1:x.s<840?3.5:3;if(S.pins[x.key])x.p=-1});
-  let cap=(examOn(d)?120:work?100:shf(d)?S.loadW??S.load:S.load)-done.reduce((q,e)=>q+e.l,0);
+  let cap=(examOn(d)?120:work?100:clsMin(d)>=HEAVY?150:(shf(d)?S.loadW??S.load:S.load)-clsMin(d))-done.reduce((q,e)=>q+e.l,0);
   return[...a].sort((x,y)=>x.p-y.p||x.s-y.s).filter(x=>{const q=x.p===2?75:x.l;if(x.wk)return true;if(q<=cap){cap-=q;return true}if(cap>=45&&x.p>=0){x.l=Math.floor(cap/5)*5;cap=0;return true}return false}).sort((x,y)=>x.s-y.s)}
 /* on a full day the last practice block becomes a short refresh of something already learned */
-const fresh=a=>{if(a.length>2&&!a.some(x=>x.ty==='light')){const x=a.filter(x=>x.ty==='prac'&&x.p>=0).pop();if(x){x.ty='light';x.l=30}}return a};
+const fresh=a=>{if(a.length>2&&!a.some(x=>x.ty==='light'||x.wk)){const x=a.filter(x=>x.ty==='prac'&&x.p>=0).pop();if(x){x.ty='light';x.l=30}}return a};
 /* steps left in a topic: its lessons, then practice; a practised topic is almost closed and only needs a refresh */
 const todo=t=>t.st>=3?0:t.st===2?.5:(t.st?0:t.h||1)+2;
 const weight=(c,ts,d)=>{if(!ts.length||c.exam&&c.exam<d)return 0;const left=ts.reduce((a,t)=>a+todo(t),0)/ts.reduce((a,t)=>a+Math.max(t.H||0,t.h||1)+2,0),x=c.exam?diff(d,c.exam):99;return(c.cr||1)*(.6+.2*c.d)*(.3+left)*(1+(35-Math.min(35,Math.max(x,1)))/35)};
@@ -69,6 +75,8 @@ const warn=(d,c)=>{const a=c.et||540,t=span(shf(d)),y=span(shf(add(d,-1)));
   if(t&&t[0]<a+240&&t[1]>a-60)return' העבודה מתנגשת עם המבחן, צריך להחליף או לקחת חופש.';if(y&&y[1]>1320)return' יש משמרת לילה לפני המבחן, כדאי להחליף אותה.';return''};
 const simT=c=>{const x=(CFG.sim||{})[c.id];return{id:'sim',n:'סימולציה, חצי מבחן על שעון',st:3,u:x&&x.u||c.simu||''}};
 
+/* the earliest minute of study in the shift of a day */
+const s0=d=>span(shf(d))[0]+15;
 /* simulate from this week up to week `upto`; ex[c] = how the course stands on its exam day if the plan is kept */
 function plan(upto){
   const T=today(),w0=sun(T),end={},sims={},sim={},rec={},ex={},hrs={};S.courses.forEach(c=>{sim[c.id]=c.tp.map(t=>({...t}));rec[c.id]=c.rec&&+c.rec.n||0;hrs[c.id]=0});let res;
@@ -83,7 +91,9 @@ function plan(upto){
     for(const x of days){const cnt={},used=new Set;let last='';
       S.courses.forEach(c=>{if(c.exam===x.d)ex[c.id]={un:sim[c.id].filter(t=>!t.st).length,op:sim[c.id].filter(t=>t.st<2).length,h:hrs[c.id]}});
       x.done.forEach(e=>{cnt[e.c]=(cnt[e.c]||0)+1;used.add(e.c+e.t)});const cl=cls(x.d).flatMap(c=>c.cs||[]);
-      for(const s of x.sl){let best=null;const pin=S.pins[s.key],pc=pin&&course(pin.c),pt=pc&&(pin.t==='sim'?simT(pc):sim[pc.id].find(t=>t.id===pin.t));
+      let pe=x.d===T?Math.max(Math.ceil(nowMin()/15)*15,...x.done.map(e=>e.s+e.l)):0,wm=x.done.reduce((m,e)=>m+e.l,0),seen=false;
+      for(const s of x.sl){let best=null;
+        if(s.lim){if((seen||s.s>=s.lim)&&s.s>pe)s.s=Math.max(pe,s0(x.d));const room=Math.min(s.lim-s.s,s.room-wm);if(room<30)continue;if(room<45){s.ty='light';s.l=30}else if(s.s>=1620){s.ty='light';s.l=45}else s.l=Math.min(s.l,Math.floor(room/5)*5);if(s.l<60&&s.ty==='new')s.ty='prac'}const pin=S.pins[s.key],pc=pin&&course(pin.c),pt=pc&&(pin.t==='sim'?simT(pc):sim[pc.id].find(t=>t.id===pin.t));
         if(pt)best={c:pc,t:pt,ty:pt.id==='sim'?'prac':!pt.st?'new':s.ty==='light'?'light':'prac'};
         else for(const ty of s.ty==='new'?['new','prac','light']:s.ty==='prac'?['prac','light']:['light','prac']){
           for(const c of S.courses){if(!W[c.id]||(c.exam&&c.exam<=x.d))continue;const ts=sim[c.id],ex=c.exam?diff(x.d,c.exam):99;let t=null,due=0;
@@ -100,7 +110,7 @@ function plan(upto){
             if(!best||sc>best.sc)best={sc,c,t,ty:t.id==='sim'?'prac':ty}}
           if(best)break}
         if(!best)continue;const{c,t,ty}=best;Object.assign(s,{pin:!!pt,vid:ty==='new'&&!!c.rec&&!(+c.rec.of&&rec[c.id]>+c.rec.of),rn:ty==='new'?rec[c.id]:0,c:c.id,t:t.id,tn:t.n,ty,stg:t.st,h:t.h||1});
-        if(!s.vid&&t.id!=='sim')s.l=Math.min(s.l,75);got[c.id]+=s.l;hrs[c.id]+=s.l;cnt[c.id]=(cnt[c.id]||0)+1;used.add(c.id+t.id);last=c.id;if(t.id==='sim'){sims[c.id]=x.d;continue}
+        if(!s.vid&&t.id!=='sim')s.l=Math.min(s.l,75);if(s.wk){pe=s.s+s.l+15;wm+=s.l;seen=true}got[c.id]+=s.l;hrs[c.id]+=s.l;cnt[c.id]=(cnt[c.id]||0)+1;used.add(c.id+t.id);last=c.id;if(t.id==='sim'){sims[c.id]=x.d;continue}
         if(ty==='new'){used.add(c.id+'new');t.ld=x.d;if(rec[c.id])rec[c.id]++;if((t.h||1)>1){t.H=t.H||t.h;t.h--;t.part=1}else t.st=1;if(sim[c.id].every(q=>q.st))end[c.id]=x.d}
         else if(ty==='prac'&&t.st&&t.st<3)t.st++;t.last=x.d}
       x.sl=x.sl.filter(s=>s.c)}
@@ -238,7 +248,7 @@ const fWork=()=>`<h3>עבודה</h3><div class="set"><label>איך אני עוב
   ${S.wm==='fixed'?`<p class="m gap">ימי עבודה</p>${dayBtns('job',S.job.days)}<br>`:S.wm==='shift'?`<p class="m gap">את המשמרות בוחרים בלחיצה על היום במסך "שבוע"${CFG.shiftApp?', והן גם נכנסות לבד מאפליקציית המשמרות':''}.</p>`:''}`;
 const fTime=()=>`<h3>כמה ומתי ללמוד</h3><div class="set"><label>ביום פנוי, עד<select id="s-load" data-s="load" data-n>${opt(S.load,HL)}</select></label>${S.wm!=='none'?`<label>ביום עבודה, בבית, עד<select id="s-loadW" data-s="loadW" data-n>${opt(S.loadW??null,[[null,'כמו ביום פנוי'],[0,'לא לומד'],...HL])}</select></label>`:''}
   <label>בשבוע, עד<select id="s-week" data-s="week" data-n>${opt(S.week,[[0,'בלי הגבלה'],...[5,8,10,12,15,20,25,30,35,40].map(h=>[h*60,h+' שעות'])])}</select></label>
-  <label>מתי אני הכי חד<select id="s-peak" data-s="peak">${Object.entries({m:'בוקר (09–13)',n:'צהריים (12–17)',e:'ערב (17–21:30)',x:'לילה (20–24)'}).map(([k,n])=>`<option value="${k}" ${S.peak===k?'selected':''}>${n}</option>`).join('')}</select></label>${timeIn('ws',S.ws,'לא ללמוד לפני')}${timeIn('we',S.we,'לא ללמוד אחרי')}</div><p class="m gap">ימי חופש קבועים. חופש חד-פעמי מסמנים במסך "שבוע".</p>${dayBtns('off',S.offd)}<br>`;
+  <label>מתי אני הכי חד<select id="s-peak" data-s="peak">${Object.entries({m:'בוקר (09–13)',n:'צהריים (12–17)',e:'ערב (17–21:30)',x:'לילה (20–24)'}).map(([k,n])=>`<option value="${k}" ${S.peak===k?'selected':''}>${n}</option>`).join('')}</select></label>${timeIn('ws',S.ws,'לא ללמוד לפני')}${S.wm==='shift'?timeIn('weH',homeEnd(),'בבית, לא ללמוד אחרי')+timeIn('we',S.we,'במשמרת לילה, לא ללמוד אחרי'):timeIn('we',S.we,'לא ללמוד אחרי')}</div><p class="m gap">ימי חופש קבועים. חופש חד-פעמי מסמנים במסך "שבוע".</p>${dayBtns('off',S.offd)}<br>`;
 const fClass=()=>`<h3>שיעורים</h3><div class="set"><label>ברירת המחדל שלי<select id="s-attDef" data-s="attDef" data-b><option value="1" ${S.attDef?'selected':''}>הולך לשיעורים</option><option value="" ${S.attDef?'':'selected'}>לומד לבד, לא הולך</option></select></label></div><p class="m gap">לשבוע מסוים בוחרים במסך "שבוע", בכפתור "שיעורים".</p>
   ${S.classes.map((c,i)=>`<div class="cw"><div class="set"><label>שם<input id="kn${i}" data-k2="${i}" data-f="n" value="${esc(c.n)}"></label><label>יום<select id="kw${i}" data-k2="${i}" data-f="w" data-n>${DN.map((n,j)=>`<option value="${j}" ${c.w===j?'selected':''}>${n}</option>`).join('')}</select></label><label>התחלה<input type="time" id="ks${i}" data-k2="${i}" data-f="s" data-tm value="${hm(c.s)}"></label><label>סיום<input type="time" id="ke${i}" data-k2="${i}" data-f="e" data-tm value="${hm(c.e)}"></label></div><button data-delk="${i}">מחק שיעור</button></div>`).join('')}<div class="row gap"><button data-newk>הוסף שיעור</button></div>`;
 function dSetup(){$('setup').innerHTML=`<div class="cw">${fWork()}</div><div class="cw">${fTime()}</div><div class="cw">${fClass()}</div>
@@ -312,7 +322,7 @@ document.addEventListener('change',e=>{const t=e.target,q=t.dataset,quiet=t.tagN
   else if(q.t){const[,x]=tOf(q.t),v=val();if(!x)return;if(q.f==='n'&&!String(v).trim()){t.value=x.n;return}if(q.f==='u'&&v&&!url(v)){t.value=x.u||'';return toast('קישור צריך להתחיל ב-https://')}if(q.f==='st'&&!x.st&&v)x.ld=today();x[q.f]=q.f==='h'?Math.max(1,v||1):v;save(quiet)}
   else if(q.c&&q.f){const c=course(q.c),v=val();if(!c)return;if(v==null||q.f==='cr'&&!(v>0)){t.value=q.f==='et'?hm(c.et||540):c[q.f];return}c[q.f]=v;save(quiet)}
   else if(q.k2){const v=val();if(v!=null)S.classes[+q.k2][q.f]=v;save(quiet)}
-  else if(q.s){let v='b'in q?!!t.value:val();if(v==null&&q.s!=='loadW')return;const p=q.s.split('.');if(q.s==='we'&&v>=1439)v=1440;p.length>1?S[p[0]][p[1]]=v:S[p[0]]=v;save(quiet)}
+  else if(q.s){let v='b'in q?!!t.value:val();if(v==null&&q.s!=='loadW')return;const p=q.s.split('.');if((q.s==='we'||q.s==='weH')&&v>=1439)v=1440;p.length>1?S[p[0]][p[1]]=v:S[p[0]]=v;save(quiet)}
   else if(t.id==='lc')fillT()});
 document.addEventListener('focusout',()=>{if(stale)setTimeout(()=>{if(stale)draw()},400)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(VIEWS.some(v=>v[0]===h))go(h)});
