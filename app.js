@@ -199,7 +199,7 @@ function dWeek(){const T=today(),ph=NAR.matches,st=w3||T;R2=ph&&add(st,2)>R.days
   const src=ph?[...R.days,...(R2?R2.days:[])].filter(x=>x.d>=st).slice(0,3):R.days,chev=p=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
   const D=src.map(x=>({x,d:x.d,ex:examsOn(x.d),ev:lanes([...x.done.map(e=>({...e,dn:1})),...x.sl].sort((a,b)=>a.s-b.s))})),a=pd(D[0].d),z=pd(D[D.length-1].d);
   let lo=1440,hi=0;D.forEach(o=>{o.ev.forEach(e=>{lo=Math.min(lo,e.s);hi=Math.max(hi,e.s+e.l)});o.ex.forEach(c=>{const t=c.et||540;lo=Math.min(lo,t);hi=Math.max(hi,t+180)})});
-  if(lo>=hi){lo=540;hi=1200}lo=Math.floor(lo/60)*60;hi=Math.ceil(hi/60)*60;const H=38,y=m=>(m-lo)/60*H,slim=o=>!ph&&o.d<T&&!o.ev.length&&!o.ex.length,nm=nowMin();
+  if(lo>=hi){lo=540;hi=1200}lo=Math.floor(lo/60)*60;hi=Math.ceil(hi/60)*60;if(CFG.dayEnd)hi=Math.max(hi,CFG.dayEnd);const H=38,y=m=>(m-lo)/60*H,slim=o=>!ph&&o.d<T&&!o.ev.length&&!o.ex.length,nm=nowMin();
   const ev=(o,e)=>{const h=y(e.s+e.l)-y(e.s)-2,n=e.dn?e.tn:tt(e),k=e.dn?'u:'+e.id:e.key;return`<button class="e ${e.dn?'dn':''} ${h<34?'xs':''}" id="ev-${esc(k)}" data-open="${esc(k)}" aria-expanded="${open===k}" aria-label="${esc(`יום ${DN[wd(o.d)]} ${hm(e.s)}, ${cn(e.c)}, ${n}${e.dn?', נעשה':''}`)}" style="--c:${col(course(e.c))};top:${y(e.s)+1}px;height:${Math.max(h,20)}px;width:calc((100% - 6px)/${e.of});inset-inline-start:calc(3px + (100% - 6px)/${e.of}*${e.ln})"><b>${e.dn?'✓ ':''}${esc(cn(e.c))}</b><span>${esc(n)}</span>${h>=54?`<small><bdi>${hm(e.s)}–${hm(e.s+e.l)}</bdi></small>`:''}</button>`};
   const free=CFG.askOff&&!S.offd.length&&off>=0&&off<2&&R.days.some(x=>day(x.d).shift)&&!R.days.some(x=>isOff(x.d))?R.days.map(x=>x.d).filter(d=>d>=T&&!day(d).shift&&!examOn(d)):[];
   const L=shLine()||(S.wm==='shift'&&!D.some(o=>shf(o.d))?'לחיצה על יום מוסיפה משמרת':'');
@@ -211,7 +211,7 @@ function dWeek(){const T=today(),ph=NAR.matches,st=w3||T;R2=ph&&add(st,2)>R.days
   <div class="ax" style="height:${y(hi)}px" aria-hidden="true">${Array.from({length:(hi-lo)/60-1},(_,i)=>`<span style="top:${(i+1)*H}px">${hm(lo+(i+1)*60)}</span>`).join('')}</div>
   ${D.map(o=>`<div class="dy ${o.d<T?'ps':''}">${o.ex.map(c=>`<button class="e exm" id="ex-${esc(c.id)}" data-open="d:${o.d}" style="top:${y(c.et||540)+1}px;height:${3*H-2}px;width:calc(100% - 6px);inset-inline-start:3px"><b>מבחן: ${esc(c.n)}</b><small><bdi>${hm(c.et||540)}</bdi></small></button>`).join('')}${o.ev.map(e=>ev(o,e)).join('')}${o.d===T&&nm>=lo&&nm<=hi?`<i class="nw" style="top:${y(nm)}px"></i>`:''}</div>`).join('')}</div></div>${popup(D)}</div>`;
   const p=$('pop'),w=document.querySelector('.calw'),sc=w.firstChild;fit();
-  if(!ph){sc.scrollTop=wkT??(D.some(o=>o.d===T)?y(nm)-2*H:0);const k=wkT==null&&open&&$(anchor(open));
+  if(!ph){sc.scrollTop=wkT??(D.some(o=>o.d===T&&(!CFG.dayEnd||o.ev.some(e=>e.s+e.l>nm)))?y(nm)-2*H:0);const k=wkT==null&&open&&$(anchor(open));
     if(k&&k.classList.contains('e')){const t=k.offsetTop,v=sc.clientHeight-150;if(t<sc.scrollTop||t>sc.scrollTop+v)sc.scrollTop=t-2*H}
     const at=sc.scrollTop;sc.onscroll=()=>{if(view==='week'&&sc.isConnected&&(wkT!=null||Math.abs(sc.scrollTop-at)>2))wkT=sc.scrollTop}}
   if(!p)return;
