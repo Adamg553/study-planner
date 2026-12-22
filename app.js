@@ -148,7 +148,7 @@ const seg=c=>`<div class="seg" aria-hidden="true">${[...c.tp].sort((a,b)=>b.st-a
 /* screens */
 const IC={today:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',week:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',exams:'<path d="M5 21V4h13l-3 4 3 4H5"/>',topics:'<path d="M4 5h11M4 12h11M4 19h11M19 5l0 0M19 12l0 0M19 19l0 0"/>',setup:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
 const VIEWS=[['today','היום'],['week','שבוע'],['exams','מבחנים'],['topics','חומר'],['setup','הגדרות']];
-function go(v){view=VIEWS.some(x=>x[0]===v)?v:'today';open=null;ed=null;draw();scrollTo(0,0);}
+function go(v){wkT=null;view=VIEWS.some(x=>x[0]===v)?v:'today';open=null;ed=null;draw();scrollTo(0,0);}
 function hold(){const a=document.activeElement,id=a&&a!==document.body&&a.id,kv=[...document.querySelectorAll('[data-keep]')].filter(e=>e.id&&e.value!==e.defaultValue).map(e=>[e.id,e.value]);
   const op=[...document.querySelectorAll('details[id]')].map(e=>[e.id,e.open]);
   if(id&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&!/checkbox|radio/.test(a.type))kv.push([id,a.value]);
@@ -174,7 +174,10 @@ const exam=(d,c)=>`<div class="ex" ${cs(c.id)}><b>מבחן: ${esc(c.n)}</b> <bdi
 const NAR=matchMedia('(max-width:640px)'),MN=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
 NAR.addEventListener('change',()=>{open=null;draw()});
 const week0=()=>{if(NAR.matches)off=Math.floor(diff(sun(today()),w3||today())/7)};
-function turn(n){open=null;if(!n){off=0;w3=''}else if(NAR.matches)w3=add(w3||today(),3*n);else{off+=n;w3=off?add(sun(today()),off*7):''}draw()}
+/* on a wide screen the timetable fills the window and scrolls inside, under a fixed row of days. wkT = where the user left it */
+let wkT=null;const fit=()=>{const c=document.querySelector('.sc');if(c)c.style.maxHeight=NAR.matches?'':Math.max(300,innerHeight-c.getBoundingClientRect().top-scrollY-88)+'px'};
+addEventListener('resize',()=>{if(view==='week')fit()});
+function turn(n){open=null;if(!n){off=0;w3='';wkT=null}else if(NAR.matches)w3=add(w3||today(),3*n);else{off+=n;w3=off?add(sun(today()),off*7):''}draw()}
 const chips=(d,slim)=>{const s=shf(d),c=goes(d),a=[];if(isOff(d))a.push('חופש');if(s)a.push(slim?esc(s.n):`${esc(s.n)} <bdi>${hm(s.s)}–${hm(s.e)}</bdi>`);
   if(c.length&&!slim)a.push(`שיעורים <bdi>${hm(Math.min(...c.map(k=>k.s)))}–${hm(Math.max(...c.map(k=>k.e)))}</bdi>`);return a};
 /* blocks that overlap share the width of the column */
@@ -191,11 +194,15 @@ function dWeek(){const T=today(),ph=NAR.matches,st=w3||T;R2=ph&&add(st,2)>R.days
   $('week').innerHTML=asks()+`<div class="tb"><div class="tn"><button id="now0">היום</button><button id="prev" class="ic" aria-label="הקודם">${chev('M9 5l7 7-7 7')}</button><button id="next" class="ic" aria-label="הבא">${chev('M15 5l-7 7 7 7')}</button></div>
   <h2>${a.getMonth()===z.getMonth()?`${a.getDate()}–${z.getDate()} ב${MN[z.getMonth()]}${ph?'':' '+z.getFullYear()}`:`${a.getDate()} ב${MN[a.getMonth()]} – ${z.getDate()} ב${MN[z.getMonth()]}`}</h2>
   ${S.classes.length?`<button id="cb" data-open="c" aria-expanded="${open==='c'}">שיעורים: ${R.days.reduce((a,x)=>a+goes(x.d).length,0)}</button>`:''}<span class="m">${hr(Object.values(R.doneBy).reduce((a,b)=>a+b,0))} מתוך ${hr(R.tot)}${L?'<br>'+esc(L):''}${CFG.shiftApp&&CL?` <button class="lk sh" data-sh ${shRun?'disabled':''}>עדכן סידור</button>`:''}</span></div>
-  <div class="calw"><div class="cal" style="--h:${H}px;grid-template-columns:${ph?38:46}px ${D.map(o=>slim(o)?'54px':'minmax(0,1fr)').join(' ')}"><div></div>
+  <div class="calw"><div class="sc" tabindex="-1"><div class="cal" style="--h:${H}px;grid-template-columns:${ph?38:46}px ${D.map(o=>slim(o)?'54px':'minmax(0,1fr)').join(' ')}"><div></div>
   ${D.map(o=>`<button class="hd ${o.d===T?'td':''} ${o.d<T?'ps':''}" id="hd-${o.d}" data-open="d:${o.d}" aria-expanded="${open==='d:'+o.d}" title="משמרת ויום חופש"><span>${slim(o)?'אבגדהוש'[wd(o.d)]+'׳':DN[wd(o.d)]}</span><b>${pd(o.d).getDate()}</b>${chips(o.d,slim(o)).map(c=>`<em>${c}</em>`).join('')}</button>`).join('')}
   <div class="ax" style="height:${y(hi)}px" aria-hidden="true">${Array.from({length:(hi-lo)/60-1},(_,i)=>`<span style="top:${(i+1)*H}px">${hm(lo+(i+1)*60)}</span>`).join('')}</div>
-  ${D.map(o=>`<div class="dy ${o.d<T?'ps':''}">${o.ex.map(c=>`<button class="e exm" id="ex-${esc(c.id)}" data-open="d:${o.d}" style="top:${y(c.et||540)+1}px;height:${3*H-2}px;width:calc(100% - 6px);inset-inline-start:3px"><b>מבחן: ${esc(c.n)}</b><small><bdi>${hm(c.et||540)}</bdi></small></button>`).join('')}${o.ev.map(e=>ev(o,e)).join('')}${o.d===T&&nm>=lo&&nm<=hi?`<i class="nw" style="top:${y(nm)}px"></i>`:''}</div>`).join('')}</div>${popup(D)}</div>`;
-  const p=$('pop'),w=document.querySelector('.calw');if(!p)return;
+  ${D.map(o=>`<div class="dy ${o.d<T?'ps':''}">${o.ex.map(c=>`<button class="e exm" id="ex-${esc(c.id)}" data-open="d:${o.d}" style="top:${y(c.et||540)+1}px;height:${3*H-2}px;width:calc(100% - 6px);inset-inline-start:3px"><b>מבחן: ${esc(c.n)}</b><small><bdi>${hm(c.et||540)}</bdi></small></button>`).join('')}${o.ev.map(e=>ev(o,e)).join('')}${o.d===T&&nm>=lo&&nm<=hi?`<i class="nw" style="top:${y(nm)}px"></i>`:''}</div>`).join('')}</div></div>${popup(D)}</div>`;
+  const p=$('pop'),w=document.querySelector('.calw'),sc=w.firstChild;fit();
+  if(!ph){sc.scrollTop=wkT??(D.some(o=>o.d===T)?y(nm)-2*H:0);const k=wkT==null&&open&&$(anchor(open));
+    if(k&&k.classList.contains('e')){const t=k.offsetTop,v=sc.clientHeight-150;if(t<sc.scrollTop||t>sc.scrollTop+v)sc.scrollTop=t-2*H}
+    const at=sc.scrollTop;sc.onscroll=()=>{if(view==='week'&&sc.isConnected&&(wkT!=null||Math.abs(sc.scrollTop-at)>2))wkT=sc.scrollTop}}
+  if(!p)return;
   if(!ph){const an=$(anchor(open)).getBoundingClientRect(),b=w.getBoundingClientRect(),W=p.offsetWidth;let l=open==='c'?an.right-b.left-W:an.left-b.left-W-8;if(l<0)l=an.right-b.left+8;
     p.style.left=Math.max(0,Math.min(l,b.width-W))+'px';p.style.top=Math.max(0,Math.min(an.top-b.top,b.height-p.offsetHeight))+'px'}}
 /* the small window of one block or one day */
@@ -286,7 +293,7 @@ const tOf=q=>{const[a,i]=q.split('|'),c=course(a);return[c,c&&c.tp.find(t=>t.id=
 const seen=()=>{const p=$('pop');if(p){p.focus({preventScroll:true});if(!NAR.matches)p.scrollIntoView({block:'nearest'})}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b){if(open&&view==='week'&&e.target.isConnected&&!e.target.closest('#pop'))shut();return}const q=b.dataset,snap=()=>JSON.stringify(S);
   if(q.go){sel='';w3='';off=0;nowO=false;go(q.go)}
-  else if(q.ev){off=0;view='week';w3=q.day;open=q.ev;draw();scrollTo(0,0);seen()}
+  else if(q.ev){off=0;view='week';wkT=null;w3=q.day;open=q.ev;draw();scrollTo(0,0);seen()}
   else if(q.day){sel=q.day;open=null;draw()}
   else if('now'in q){nowO=!nowO;draw()}
   else if('sh'in q)shifts(true);
