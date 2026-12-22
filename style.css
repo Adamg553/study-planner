@@ -1,5 +1,5 @@
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10141c);--ink:light-dark(#141a26,#eef1f6);--soft:light-dark(#f1f3f7,#1c2230);--soft2:light-dark(#e3e7ee,#2a3243);--mute:light-dark(#596273,#a3adbd);--line:light-dark(#e3e7ee,#2a3243)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* always light, whatever the device uses */
+:root{color-scheme:only light;--bg:light-dark(#fff,#10141c);--ink:light-dark(#141a26,#eef1f6);--soft:light-dark(#f1f3f7,#1c2230);--soft2:light-dark(#e3e7ee,#2a3243);--mute:light-dark(#596273,#a3adbd);--line:light-dark(#e3e7ee,#2a3243)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,Arial,sans-serif;overflow-x:clip;padding-bottom:96px}
 .w{max-width:1080px;margin:auto;padding-inline:20px}
