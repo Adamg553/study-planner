@@ -129,7 +129,7 @@ function dayHead(x){const d=x.d,l=[...x.done,...x.sl].reduce((a,e)=>a+e.l,0),m=c
   return`<div class="bh"><h3>${d===today()?'היום, ':''}יום ${DN[wd(d)]} ${dm(d)}</h3><span class="m">${m.join(', ')}</span></div>`}
 /* a row on the first screen; a tap opens it in the week screen */
 const blk=b=>{const inn=`<time>${b.x?'':`<bdi>${hm(b.s)}</bdi>`}<small>${b.l} דק׳</small></time><i></i><span><b>${esc(cn(b.c))}</b><br>${esc(b.dn?b.tn:tt(b))}${b.pin?'<small>בחירה שלך</small>':''}</span><em>${b.dn?'נעשה':LAB[stage(b)]}</em>`;
-  return b.dn?`<div class="it dn" ${cs(b.c)}>${inn}</div>`:`<button class="it" ${cs(b.c)} id="tb${b.key}" data-day="${b.d}" data-ev="${b.key}">${inn}</button>`};
+  const k=b.dn?'u:'+b.id:b.key;return`<button class="it ${b.dn?'dn':''}" ${cs(b.c)} id="tb${esc(k)}" data-day="${b.d}" data-ev="${esc(k)}">${inn}</button>`};
 const list=x=>`<div class="bl">${examsOn(x.d).map(c=>exam(x.d,c)).join('')}${[...x.done.map(e=>({...e,dn:1})),...x.sl].sort((a,b)=>a.s-b.s).map(blk).join('')||`<p class="m">${isOff(x.d)?'חופש. בלי למידה.':x.d<today()?'לא סומנה למידה ביום הזה.':'אין זמן פנוי מתאים. מנוחה.'}</p>`}</div>`;
 const seg=c=>`<div class="seg" aria-hidden="true">${[...c.tp].sort((a,b)=>b.st-a.st).map(t=>`<i class="s${t.st}"></i>`).join('')}</div>`;
 
@@ -265,9 +265,9 @@ async function flush(){timer=0;if(!ref){try{localStorage.setItem(CFG.key,JSON.st
   if(busy){again=true;return}busy=true;try{await ref.set(copy(S));$('save').textContent='נשמר'}catch(e){$('save').textContent='השמירה נכשלה'}busy=false;if(again){again=false;flush()}}
 const setDay=(d,o)=>{const n={...day(d),...o};for(const k in n)if(n[k]==null||n[k]==='')delete n[k];if(Object.keys(n).length)S.days[d]=n;else delete S.days[d];save()};
 const find=k=>[R,...(R2?[R2]:[]),...(off?[plan(0)]:[])].flatMap(r=>r.days).flatMap(x=>x.sl).find(s=>s.key===k);
-function finish(b,adv,x){const c=course(b.c),t=c.tp.find(t=>t.id===b.t),e={id:uid(''),d:b.d,s:b.s,l:b.l,c:b.c,t:b.t,tn:b.vid?tt(b):b.tn,ty:b.ty};if(x)e.x=1;
+function finish(b,adv,x){const was=JSON.stringify(S),c=course(b.c),t=c.tp.find(t=>t.id===b.t),e={id:uid(''),d:b.d,s:b.s,l:b.l,c:b.c,t:b.t,tn:b.vid?tt(b):b.tn,ty:b.ty};if(x)e.x=1;
   if(t){e.pst=t.st;e.ph=t.h||1;e.pp=t.part||0;e.pld=t.ld||'';e.pla=t.last||'';if(b.ty==='new'){t.ld=b.d;t.part=1;if(adv){if(b.vid&&+c.rec.n){e.prn=c.rec.n;c.rec.n=+c.rec.n+1}if((t.h||1)>1){t.H=t.H||t.h;t.h--}else t.st=1}}
-    else if(adv&&b.ty==='prac'&&t.st&&t.st<3)t.st++;t.last=b.d}S.log.push(e);delete S.pins[b.key];open=null;nowO=false;save();toast(`נרשמו ${b.l} דקות ב${c.n}.`)}
+    else if(adv&&b.ty==='prac'&&t.st&&t.st<3)t.st++;t.last=b.d}S.log.push(e);delete S.pins[b.key];open=null;nowO=false;save();toast(`נרשמו ${b.l} דקות ב${c.n}.`,was)}
 const tOf=q=>{const[a,i]=q.split('|'),c=course(a);return[c,c&&c.tp.find(t=>t.id===i)]};
 
 const seen=()=>{const p=$('pop');if(p){p.focus({preventScroll:true});if(!NAR.matches)p.scrollIntoView({block:'nearest'})}};
