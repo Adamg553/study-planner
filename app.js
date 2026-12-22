@@ -190,7 +190,7 @@ function dWeek(){const T=today(),ph=NAR.matches,st=w3||T;R2=ph&&add(st,2)>R.days
   const L=shLine()||(S.wm==='shift'&&!D.some(o=>shf(o.d))?'לחיצה על יום מוסיפה משמרת':'');
   $('week').innerHTML=asks()+`<div class="tb"><div class="tn"><button id="now0">היום</button><button id="prev" class="ic" aria-label="הקודם">${chev('M9 5l7 7-7 7')}</button><button id="next" class="ic" aria-label="הבא">${chev('M15 5l-7 7 7 7')}</button></div>
   <h2>${a.getMonth()===z.getMonth()?`${a.getDate()}–${z.getDate()} ב${MN[z.getMonth()]}${ph?'':' '+z.getFullYear()}`:`${a.getDate()} ב${MN[a.getMonth()]} – ${z.getDate()} ב${MN[z.getMonth()]}`}</h2>
-  ${S.classes.length?`<button id="cb" data-open="c" aria-expanded="${open==='c'}">שיעורים: ${R.days.reduce((a,x)=>a+goes(x.d).length,0)}</button>`:''}<span class="m">${hr(Object.values(R.doneBy).reduce((a,b)=>a+b,0))} מתוך ${hr(R.tot)}${L?'<br>'+esc(L):''}</span></div>
+  ${S.classes.length?`<button id="cb" data-open="c" aria-expanded="${open==='c'}">שיעורים: ${R.days.reduce((a,x)=>a+goes(x.d).length,0)}</button>`:''}<span class="m">${hr(Object.values(R.doneBy).reduce((a,b)=>a+b,0))} מתוך ${hr(R.tot)}${L?'<br>'+esc(L):''}${CFG.shiftApp&&CL?` <button class="lk sh" data-sh ${shRun?'disabled':''}>עדכן סידור</button>`:''}</span></div>
   <div class="calw"><div class="cal" style="--h:${H}px;grid-template-columns:${ph?38:46}px ${D.map(o=>slim(o)?'54px':'minmax(0,1fr)').join(' ')}"><div></div>
   ${D.map(o=>`<button class="hd ${o.d===T?'td':''} ${o.d<T?'ps':''}" id="hd-${o.d}" data-open="d:${o.d}" aria-expanded="${open==='d:'+o.d}" title="משמרת ויום חופש"><span>${slim(o)?'אבגדהוש'[wd(o.d)]+'׳':DN[wd(o.d)]}</span><b>${pd(o.d).getDate()}</b>${chips(o.d,slim(o)).map(c=>`<em>${c}</em>`).join('')}</button>`).join('')}
   <div class="ax" style="height:${y(hi)}px" aria-hidden="true">${Array.from({length:(hi-lo)/60-1},(_,i)=>`<span style="top:${(i+1)*H}px">${hm(lo+(i+1)*60)}</span>`).join('')}</div>
@@ -289,6 +289,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b){
   else if(q.ev){off=0;view='week';w3=q.day;open=q.ev;draw();scrollTo(0,0);seen()}
   else if(q.day){sel=q.day;open=null;draw()}
   else if('now'in q){nowO=!nowO;draw()}
+  else if('sh'in q)shifts(true);
   else if('shut'in q)shut();
   else if('open'in q){if(open===q.open)return shut();open=q.open;draw();seen()}
   else if(q.a==='skip'){S.skip.push(q.k);S.skip=S.skip.slice(-80);delete S.pins[q.k];open=null;save()}
@@ -328,9 +329,13 @@ document.addEventListener('focusout',()=>{if(stale)setTimeout(()=>{if(stale)draw
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(VIEWS.some(v=>v[0]===h))go(h)});
 $('log').onsubmit=e=>{e.preventDefault();const c=course($('lc').value),t=c&&c.tp.find(t=>t.id===$('lt').value),l=Math.round(+$('lm').value);if(!t)return toast('קודם צריך להוסיף נושאים במסך "חומר".');finish({d:today(),s:Math.max(0,nowMin()-l),l,c:c.id,t:t.id,tn:t.n,ty:t.st?'prac':'new'},!t.st,1)};
 
-/* shifts arrive by themselves from the shift app, which runs unseen behind this page. D.app = the last value the app gave.
+/* shifts come from the shift app, which runs unseen behind this page. It is opened only when the week's schedule is still missing here
+   (from CFG.shiftDay on: next week's), or on the button. D.app = the last value the app gave.
    A shift changed here by hand is kept, and when the schedule changes the same day the page asks which one counts (conf) */
-let inbox=null,conf={},shBad=false;
+let inbox=null,conf={},shBad=false,shRun=0,shAsked=false;
+const shNeed=()=>{const T=iso(new Date()),w=wd(T)>=(CFG.shiftDay??4)?add(sun(T),7):sun(T);return!!S.shQ||![0,1,2,3,4,5,6].some(i=>day(add(w,i)).app)};
+/* a question that waits for an answer is remembered, so the next visit asks it again */
+const shKeep=()=>{const q=Object.keys(conf).length>0;if(q===!!S.shQ)return false;if(q)S.shQ=1;else delete S.shQ;return true};
 const shTxt=b=>b?`${b.n} ${hm(b.s)}–${hm(b.e)}`:'בלי משמרת',shVal=b=>b?b.s+'-'+b.e:'';
 const soft=()=>{const a=document.activeElement;if(a&&/^(date|time|text|number)$/.test(a.type))stale=true;else draw()};
 function sync(){if(!inbox||!ready)return;const by={},tm=x=>/^\d\d:\d\d$/.test(x||'')?mt(x):null,was=JSON.stringify(conf);
@@ -340,22 +345,25 @@ function sync(){if(!inbox||!ready)return;const by={},tm=x=>/^\d\d:\d\d$/.test(x|
     const b=by[d],v=shVal(b),D=day(d),mine=shVal(D.shift);if(v===(D.app||''))continue;
     if(mine!==v&&mine!==(D.app||'')&&d>=today()){conf[d]=b||null;continue}
     takeShift(d,b);n++}
-  inbox.last=Object.keys(by).sort().pop()||'';if(n)save();else if(JSON.stringify(conf)!==was||view==='week')soft()}
+  if(shKeep())n++;if(n)save();else if(JSON.stringify(conf)!==was||view==='week')soft()}
 function takeShift(d,b){const o={...day(d)};if(b){o.shift={n:b.n,s:b.s,e:b.e};o.app=shVal(b)}else{delete o.shift;delete o.app}if(Object.keys(o).length)S.days[d]=o;else delete S.days[d]}
-function settle(d,app){if(!(d in conf))return;const b=conf[d];delete conf[d];if(app)takeShift(d,b);else{const o={...day(d)};if(b)o.app=shVal(b);else delete o.app;if(Object.keys(o).length)S.days[d]=o;else delete S.days[d]}save()}
-const shLine=()=>!CFG.shiftApp||!CL?'':shBad?'לא הצלחתי לבדוק אם יש משמרות חדשות.':!inbox?'בודק אם יש משמרות חדשות…':inbox.last>=today()?`המשמרות מעודכנות עד ${pd(inbox.last).getDate()}.${pd(inbox.last).getMonth()+1}`:'אין משמרות קרובות בסידור.';
-async function shifts(){const bad=()=>{if(!inbox){shBad=true;if(view==='week')soft()}},box=document.createElement('div');box.id='shApp';box.inert=true;box.setAttribute('aria-hidden','true');document.body.append(box);
-  try{const em=await claude.use('embed');if(!em||!em.render)return bad();
+function settle(d,app){if(!(d in conf))return;const b=conf[d];delete conf[d];if(app)takeShift(d,b);else{const o={...day(d)};if(b)o.app=shVal(b);else delete o.app;if(Object.keys(o).length)S.days[d]=o;else delete S.days[d]}shKeep();save()}
+const shLine=()=>{if(!CFG.shiftApp||!CL)return'';if(shRun)return'מושך את הסידור…';if(shBad)return'לא הצלחתי למשוך את הסידור.';
+  const l=Object.keys(S.days).filter(d=>day(d).app).sort().pop()||'';return l>=today()?`המשמרות מעודכנות עד ${pd(l).getDate()}.${pd(l).getMonth()+1}`:'אין משמרות קרובות בסידור.'};
+async function shifts(hand){const id=++seq,end=ok=>{if(shRun!==id)return;clearTimeout(tm);shRun=0;shBad=!ok;if(ok&&hand)toast('הסידור מעודכן.');if(view==='week')soft()},tm=setTimeout(()=>end(false),20000);
+  shRun=id;shBad=false;if(view==='week')soft();const old=$('shApp');if(old)old.remove();
+  const box=document.createElement('div');box.id='shApp';box.inert=true;box.setAttribute('aria-hidden','true');document.body.append(box);
+  try{const em=await claude.use('embed');if(!em||!em.render)return end(false);
     const h=await em.render(box,{server:'Artifacts',tool:'render_artifact',input:{slug:CFG.shiftApp,input:{want:'shifts'}}});
-    h.onMessage(m=>{const x=m&&m.type==='shifts'?m:m&&m.data;if(x&&x.type==='shifts'&&Array.isArray(x.shifts)&&/^\d{4}-/.test(x.from||'')){inbox=x;shBad=false;sync()}});
-    h.onStatus(q=>{if(q&&(q.status==='blocked'||q.status==='fallback'))bad()})}catch(e){bad()}}
+    h.onMessage(m=>{const x=m&&m.type==='shifts'?m:m&&m.data;if(box.isConnected&&x&&x.type==='shifts'&&Array.isArray(x.shifts)&&/^\d{4}-/.test(x.from||'')){inbox=x;sync();if(shRun===id)end(true);else shBad=false}});
+    h.onStatus(q=>{if(q&&(q.status==='blocked'||q.status==='fallback'))end(false)})}catch(e){end(false)}}
 
 /* start */
 const h0=location.hash.slice(1);if(VIEWS.some(v=>v[0]===h0))view=h0;
-if(CL){adopt({});draw();if(CFG.shiftApp)shifts();
+if(CL){adopt({});draw();
   (async()=>{try{const[db,u]=await Promise.all([claude.use('db'),claude.use('user')]);const id=u&&await u.id();if(!db||!id)throw 0;ref=db.doc('data/users/'+id+'/state');
     ref.onSnapshot(s=>{if(busy||timer)return;const was=canon(S);if(s.exists){adopt(s.data());ready=true;$('save').textContent='נשמר בחשבון שלך'}else if(!s.metadata||!s.metadata.fromCache){ready=true;$('save').textContent='מוכן'}
-      if(canon(S)!==was){const a=document.activeElement;if(a&&/^(date|time|text|number)$/.test(a.type))stale=true;else draw()}sync()},()=>{$('save').textContent='השמירה לא זמינה כרגע'})}catch(e){$('save').textContent='תצוגה בלבד, בלי שמירה'}})()}
+      if(canon(S)!==was){const a=document.activeElement;if(a&&/^(date|time|text|number)$/.test(a.type))stale=true;else draw()}sync();if(ready&&!shAsked&&CFG.shiftApp){shAsked=true;if(shNeed())shifts()}},()=>{$('save').textContent='השמירה לא זמינה כרגע'})}catch(e){$('save').textContent='תצוגה בלבד, בלי שמירה'}})()}
 else{let o=null;try{o=JSON.parse(localStorage.getItem(CFG.key))}catch(e){}adopt(o||{});ready=true;$('save').textContent=o?'נשמר בדפדפן הזה':'';draw();
   addEventListener('storage',e=>{if(e.key===CFG.key&&e.newValue){try{adopt(JSON.parse(e.newValue));draw()}catch(x){}}})}
 setInterval(()=>{const a=document.activeElement;if(!a||!/SELECT|INPUT|TEXTAREA/.test(a.tagName))draw()},300000);

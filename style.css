@@ -19,6 +19,7 @@ details>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;alig
 summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg;translate:0 -2px;opacity:.6;flex:none}details[open]>summary::after{rotate:225deg;translate:0 2px}
 header{padding-block:14px}header h1{font-size:16px;font-weight:500}#save{margin-inline-start:auto;font-size:13px;opacity:.75}
 /* the shift app has to stay rendered to pass shifts on, so it is invisible, not removed */
+button.lk.sh{font-size:14px;min-height:28px;padding-block:2px}
 #shApp{position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1}
 /* bottom menu */
 #nav{position:fixed;inset-inline:0;bottom:0;z-index:5;display:flex;justify-content:center;background:var(--bg);box-shadow:0 -1px 0 var(--line);padding:6px 4px 8px}
