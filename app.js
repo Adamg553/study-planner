@@ -60,9 +60,11 @@ function pick(d,done){
   let n=0;a.forEach(x=>{if(x.ty==='new'){n++;x.p=n===1?0:2;if(n>(S.load<=180?1:2)){x.l=Math.min(75,x.l);x.ty='prac';x.p=3.5}}else x.p=x.ty==='light'?4:x.wk?1:x.s<840?3.5:3;if(S.pins[x.key])x.p=-1});
   let cap=(examOn(d)?120:work?100:shf(d)?S.loadW??S.load:S.load)-done.reduce((q,e)=>q+e.l,0);
   return[...a].sort((x,y)=>x.p-y.p||x.s-y.s).filter(x=>{const q=x.p===2?75:x.l;if(x.wk)return true;if(q<=cap){cap-=q;return true}if(cap>=45&&x.p>=0){x.l=Math.floor(cap/5)*5;cap=0;return true}return false}).sort((x,y)=>x.s-y.s)}
-/* steps left in a topic: its lessons, then practice, then exam questions */
-const todo=t=>(t.st?0:t.h||1)+3-Math.max(1,t.st);
-const weight=(c,ts,d)=>{if(!ts.length||c.exam&&c.exam<d)return 0;const left=ts.reduce((a,t)=>a+todo(t),0)/ts.reduce((a,t)=>a+Math.max(t.H||0,t.h||1)+2,0),x=c.exam?diff(d,c.exam):99;return(c.cr||1)*(.6+.2*c.d)*(.7+.6*left)*(x<=7?2:x<=14?1.5:1)};
+/* on a full day the last practice block becomes a short refresh of something already learned */
+const fresh=a=>{if(a.length>2&&!a.some(x=>x.ty==='light')){const x=a.filter(x=>x.ty==='prac'&&x.p>=0).pop();if(x){x.ty='light';x.l=30}}return a};
+/* steps left in a topic: its lessons, then practice; a practised topic is almost closed and only needs a refresh */
+const todo=t=>t.st>=3?0:t.st===2?.5:(t.st?0:t.h||1)+2;
+const weight=(c,ts,d)=>{if(!ts.length||c.exam&&c.exam<d)return 0;const left=ts.reduce((a,t)=>a+todo(t),0)/ts.reduce((a,t)=>a+Math.max(t.H||0,t.h||1)+2,0),x=c.exam?diff(d,c.exam):99;return(c.cr||1)*(.6+.2*c.d)*(.3+left)*(1+(35-Math.min(35,Math.max(x,1)))/35)};
 const warn=(d,c)=>{const a=c.et||540,t=span(shf(d)),y=span(shf(add(d,-1)));
   if(t&&t[0]<a+240&&t[1]>a-60)return' העבודה מתנגשת עם המבחן, צריך להחליף או לקחת חופש.';if(y&&y[1]>1320)return' יש משמרת לילה לפני המבחן, כדאי להחליף אותה.';return''};
 const simT=c=>{const x=(CFG.sim||{})[c.id];return{id:'sim',n:'סימולציה, חצי מבחן על שעון',st:3,u:x&&x.u||c.simu||''}};
@@ -72,14 +74,14 @@ function plan(upto){
   const T=today(),w0=sun(T),end={},sims={},sim={},rec={},ex={},hrs={};S.courses.forEach(c=>{sim[c.id]=c.tp.map(t=>({...t}));rec[c.id]=c.rec&&+c.rec.n||0;hrs[c.id]=0});let res;
   for(let w=Math.min(0,upto);w<=upto;w++){const st=add(w0,w*7),days=[],W={},got={};
     S.courses.forEach(c=>{W[c.id]=weight(c,sim[c.id],st<T?T:st);got[c.id]=0});const sw=Object.values(W).reduce((a,b)=>a+b,0)||1;
-    for(let i=0;i<7;i++){const d=add(st,i),done=S.log.filter(e=>e.d===d);done.forEach(e=>got[e.c]=(got[e.c]||0)+e.l);days.push({d,done,sl:pick(d,done)})}
+    for(let i=0;i<7;i++){const d=add(st,i),done=S.log.filter(e=>e.d===d);done.forEach(e=>got[e.c]=(got[e.c]||0)+e.l);days.push({d,done,sl:fresh(pick(d,done))})}
     const doneBy={...got},sumD=Object.values(got).reduce((a,b)=>a+b,0),load=x=>x.sl.reduce((q,s)=>q+s.l,0);
     if(S.week){let tot=sumD+days.reduce((a,x)=>a+load(x),0); // weekly goal: drop the least important slots, from the fullest days first
       while(tot>S.week){let b=null;for(const x of days)for(const s of x.sl)if(s.p>=0&&(!b||s.p>b.s.p||s.p===b.s.p&&load(x)>load(b.x)))b={x,s};if(!b)break;
         const over=tot-S.week;if(b.s.l-over>=45){b.s.l-=over;break}b.x.sl.splice(b.x.sl.indexOf(b.s),1);tot-=b.s.l}}
     const tot=sumD+days.reduce((a,x)=>a+load(x),0);
     for(const x of days){const cnt={},used=new Set;let last='';
-      S.courses.forEach(c=>{if(c.exam===x.d)ex[c.id]={un:sim[c.id].filter(t=>!t.st).length,op:sim[c.id].filter(t=>t.st<3).length,h:hrs[c.id]}});
+      S.courses.forEach(c=>{if(c.exam===x.d)ex[c.id]={un:sim[c.id].filter(t=>!t.st).length,op:sim[c.id].filter(t=>t.st<2).length,h:hrs[c.id]}});
       x.done.forEach(e=>{cnt[e.c]=(cnt[e.c]||0)+1;used.add(e.c+e.t)});const cl=cls(x.d).flatMap(c=>c.cs||[]);
       for(const s of x.sl){let best=null;const pin=S.pins[s.key],pc=pin&&course(pin.c),pt=pc&&(pin.t==='sim'?simT(pc):sim[pc.id].find(t=>t.id===pin.t));
         if(pt)best={c:pc,t:pt,ty:pt.id==='sim'?'prac':!pt.st?'new':s.ty==='light'?'light':'prac'};
@@ -87,12 +89,12 @@ function plan(upto){
           for(const c of S.courses){if(!W[c.id]||(c.exam&&c.exam<=x.d))continue;const ts=sim[c.id],ex=c.exam?diff(x.d,c.exam):99;let t=null,due=0;
             const near=c.exam&&!S.courses.some(o=>o.exam&&o.exam>x.d&&o.exam<c.exam),foc=near&&ex<=5?2:near&&ex<=10?.5:0; // the next exam takes over in its last days
             if(ty!=='light'&&ex<=10&&s.l>=75&&!S.courses.some(o=>o!==c&&o.exam&&diff(x.d,o.exam)>0&&diff(x.d,o.exam)<=2)&&!used.has(c.id+'sim')&&!(sims[c.id]&&diff(sims[c.id],x.d)<(ex<=5?2:3)))t=simT(c);
-            else if(ty==='new'){if(ex<=10||used.has(c.id+'new')||(c.rec&&rec[c.id]&&s.l<90))continue;t=ts.find(q=>!q.st)}
+            else if(ty==='new'){if(ex<=10||used.has(c.id+'new')||(c.rec&&s.l<90))continue;t=ts.find(q=>!q.st)}
             else{const el=ts.filter(q=>(q.st||q.part)&&(ty==='light'||q.st<3||ex<=10)&&q.ld!==x.d&&!used.has(c.id+q.id));
-              const f=q=>q.ld&&diff(q.ld,x.d)<=3&&q.st<2?0:1;el.sort((a,b)=>f(a)-f(b)||(a.last||'').localeCompare(b.last||''));t=el[0];
-              if(t&&t.ld&&t.st<2&&diff(t.ld,x.d)<=3)due=.35;
-              if(!t&&ty==='prac'&&ts.every(q=>q.st===3)&&!used.has(c.id+'sim'))t=simT(c)}
-            if(!t)continue;const want=W[c.id]/sw*tot||1;
+              const f=q=>q.ld&&diff(q.ld,x.d)<=3&&q.st<2?0:1;el.sort((a,b)=>(s.l>30?f(a)-f(b):0)||(a.last||'').localeCompare(b.last||''));t=el[0];
+              if(s.l>30&&t&&t.ld&&t.st<2&&diff(t.ld,x.d)<=3)due=.35;
+              if(!t&&ty==='prac'&&ts.every(q=>q.st===3)&&!used.has(c.id+'sim')&&!(sims[c.id]&&diff(sims[c.id],x.d)<4))t=simT(c)}
+            if(!t)continue;const lim=c.max&&ex>10?c.max:0;if(lim&&got[c.id]+30>lim)continue;const want=Math.min(lim||1/0,W[c.id]/sw*tot)||1;
             /* the share leads (x4), variety within a day only breaks near ties */
             const sc=4*(want-got[c.id])/want+(ty==='new'&&cl.includes(c.id)?.25:0)+due+foc-(foc===2?.12:.3)*(cnt[c.id]||0)-(last===c.id&&foc<2?.3:0);
             if(!best||sc>best.sc)best={sc,c,t,ty:t.id==='sim'?'prac':ty}}
@@ -174,7 +176,7 @@ function dWeek(){const T=today(),ph=NAR.matches,st=w3||T;R2=ph&&add(st,2)>R.days
   const D=src.map(x=>({x,d:x.d,ex:examsOn(x.d),ev:lanes([...x.done.map(e=>({...e,dn:1})),...x.sl].sort((a,b)=>a.s-b.s))})),a=pd(D[0].d),z=pd(D[D.length-1].d);
   let lo=1440,hi=0;D.forEach(o=>{o.ev.forEach(e=>{lo=Math.min(lo,e.s);hi=Math.max(hi,e.s+e.l)});o.ex.forEach(c=>{const t=c.et||540;lo=Math.min(lo,t);hi=Math.max(hi,t+180)})});
   if(lo>=hi){lo=540;hi=1200}lo=Math.floor(lo/60)*60;hi=Math.ceil(hi/60)*60;const H=38,y=m=>(m-lo)/60*H,slim=o=>!ph&&o.d<T&&!o.ev.length&&!o.ex.length,nm=nowMin();
-  const ev=(o,e)=>{const h=y(e.s+e.l)-y(e.s)-2,n=e.dn?e.tn:tt(e),k=e.dn?'u:'+e.id:e.key;return`<button class="e ${e.dn?'dn':''} ${h<34?'xs':''}" id="ev-${esc(k)}" data-open="${esc(k)}" aria-expanded="${open===k}" aria-label="${esc(`יום ${DN[wd(o.d)]} ${hm(e.s)}, ${cn(e.c)}, ${n}${e.dn?', נעשה':''}`)}" style="--c:${col(course(e.c))};top:${y(e.s)+1}px;height:${h}px;width:calc((100% - 6px)/${e.of});inset-inline-start:calc(3px + (100% - 6px)/${e.of}*${e.ln})"><b>${e.dn?'✓ ':''}${esc(cn(e.c))}</b><span>${esc(n)}</span>${h>=54?`<small><bdi>${hm(e.s)}–${hm(e.s+e.l)}</bdi></small>`:''}</button>`};
+  const ev=(o,e)=>{const h=y(e.s+e.l)-y(e.s)-2,n=e.dn?e.tn:tt(e),k=e.dn?'u:'+e.id:e.key;return`<button class="e ${e.dn?'dn':''} ${h<34?'xs':''}" id="ev-${esc(k)}" data-open="${esc(k)}" aria-expanded="${open===k}" aria-label="${esc(`יום ${DN[wd(o.d)]} ${hm(e.s)}, ${cn(e.c)}, ${n}${e.dn?', נעשה':''}`)}" style="--c:${col(course(e.c))};top:${y(e.s)+1}px;height:${Math.max(h,20)}px;width:calc((100% - 6px)/${e.of});inset-inline-start:calc(3px + (100% - 6px)/${e.of}*${e.ln})"><b>${e.dn?'✓ ':''}${esc(cn(e.c))}</b><span>${esc(n)}</span>${h>=54?`<small><bdi>${hm(e.s)}–${hm(e.s+e.l)}</bdi></small>`:''}</button>`};
   const L=shLine()||(S.wm==='shift'&&!D.some(o=>shf(o.d))?'לחיצה על יום מוסיפה משמרת':'');
   $('week').innerHTML=asks()+`<div class="tb"><div class="tn"><button id="now0">היום</button><button id="prev" class="ic" aria-label="הקודם">${chev('M9 5l7 7-7 7')}</button><button id="next" class="ic" aria-label="הבא">${chev('M15 5l-7 7 7 7')}</button></div>
   <h2>${a.getMonth()===z.getMonth()?`${a.getDate()}–${z.getDate()} ב${MN[z.getMonth()]}${ph?'':' '+z.getFullYear()}`:`${a.getDate()} ב${MN[a.getMonth()]} – ${z.getDate()} ב${MN[z.getMonth()]}`}</h2>
@@ -203,21 +205,21 @@ const shut=()=>{const k=open;open=null;draw();const a=k&&$(anchor(k));if(a)a.foc
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open&&view==='week')shut()});
 /* a shift that was changed by hand here and then changed in the schedule too: the user decides */
 const asks=()=>Object.keys(conf).sort().map(d=>`<div class="ask"><div><b>יום ${DN[wd(d)]} ${dm(d)}: המשמרת השתנתה בסידור</b><br>בסידור: <bdi>${esc(shTxt(conf[d]))}</bdi><br>אצלך: <bdi>${esc(shTxt(day(d).shift))}</bdi></div><div class="row"><button class="main" data-take="${d}">לפי הסידור</button><button data-mine="${d}">להשאיר את שלי</button></div></div>`).join('');
-/* readiness: a topic counts 35% once learned, 70% once practised, 100% when closed */
-const READY=[0,.35,.7,1];
+/* readiness: a topic counts 35% once learned, 85% once practised (almost closed), 100% when closed */
+const READY=[0,.35,.85,1];
 function forecast(c,E){const T=today(),un=c.tp.filter(t=>!t.st).length;if(!c.tp.length)return'עוד אין נושאים בקורס הזה.';if(!c.exam)return'בלי תאריך מבחן אין תחזית.';if(c.exam<T)return'המבחן עבר. לקראת מועד ב מעדכנים כאן את התאריך.';
   const x=E.ex[c.id];if(!x)return'';const f=x.un===1?'נושא אחד לא ייכנס':`${x.un} נושאים לא ייכנסו`;
   if(x.un)return`<b>לא בקצב.</b> ${f} לפני המבחן. אפשר להוסיף שעות, להעלות את הקושי, או להוריד נושא פחות חשוב.`;
   const e=E.end[c.id],g=e?diff(e,c.exam):99,h=`עד המבחן מתוכננות עוד ${hr(x.h)}.`;
   if(un&&e)return`<b>${g<14?'צפוף':'בקצב'}.</b> החומר החדש נגמר ב-${dm(e)}, ונשארים ${g} ימים לתרגול. ${h}`;
-  return`כל החומר נלמד. ${x.op?`${x.op===1?'נושא אחד עוד לא יהיה סגור':x.op+' נושאים עוד לא יהיו סגורים'} ביום המבחן.`:'לפי התכנית כל הנושאים ייסגרו לפני המבחן.'} ${h}`}
+  return`כל החומר נלמד. ${x.op?`${x.op===1?'נושא אחד עוד לא יתורגל':x.op+' נושאים עוד לא יתורגלו'} עד המבחן.`:'לפי התכנית כל הנושאים יהיו סגורים או כמעט סגורים לפני המבחן.'} ${h}`}
 const diffSel=c=>`<label>קושי<select id="d${c.id}" data-c="${esc(c.id)}" data-f="d" data-n>${HARD.map((n,i)=>`<option value="${i+1}" ${c.d==i+1?'selected':''}>${n}</option>`).join('')}</select></label>`;
 const dateIn=c=>`<label>תאריך מבחן<input type="date" id="x${c.id}" data-c="${esc(c.id)}" data-f="exam" value="${esc(c.exam)}"></label><label>שעה<input type="time" id="xt${c.id}" data-c="${esc(c.id)}" data-f="et" value="${hm(c.et||540)}"></label>`;
 function dExams(){const T=today(),last=S.courses.reduce((m,c)=>c.exam>m?c.exam:m,T),E=plan(Math.min(40,Math.ceil((diff(sun(T),last)+1)/7))),N=off?plan(0):R,ord=[...S.courses].sort((a,b)=>(a.exam&&a.exam>=T?a.exam:'9'+a.exam)<(b.exam&&b.exam>=T?b.exam:'9'+b.exam)?-1:1);
   $('exams').innerHTML=ord.map(c=>{const n=c.tp.length||1,q=i=>c.tp.filter(t=>t.st===i).length,r=Math.round(c.tp.reduce((a,t)=>a+READY[t.st],0)/n*100);
     return`<div class="exam" ${cs(c.id)}><div class="cnt">${c.exam?left(c).replace('class="d"',''):'בלי תאריך'}</div><div><h3>${esc(c.n)}, מוכנות ${r}%</h3><p class="m">${c.exam?`יום ${DN[wd(c.exam)]} ${dm(c.exam)} בשעה <bdi>${hm(c.et||540)}</bdi>`:''}${c.exam&&c.exam>=T?warn(c.exam,c):''}</p>
     ${seg(c)}<p class="m">${q(3)} סגורים, ${q(2)} בשאלות מבחן, ${q(1)} בתרגול, ${q(0)} עוד לא נלמדו${c.rec&&+c.rec.n&&+c.rec.of>=+c.rec.n?`. נשארו ${c.rec.of-c.rec.n+1} הקלטות`:''}</p><p class="st">${forecast(c,E)}</p>
-    <p class="m st">השבוע: ${hr(N.got[c.id]||0)}, ${Math.round((N.W[c.id]||0)/N.sw*100)}% מהזמן. נעשו ${hr(N.doneBy[c.id]||0)}.</p><details id="xe${c.id}" class="more"><summary>שינוי תאריך או קושי</summary><div class="set">${dateIn(c)}${diffSel(c)}</div></details></div></div>`}).join('')||'<p>עוד אין קורסים. מוסיפים במסך "חומר".</p>'}
+    <p class="m st">השבוע: ${hr(N.got[c.id]||0)}, ${Math.round((N.got[c.id]||0)/(N.tot||1)*100)}% מהזמן. נעשו ${hr(N.doneBy[c.id]||0)}.</p><details id="xe${c.id}" class="more"><summary>שינוי תאריך, קושי או שעות</summary><div class="set">${dateIn(c)}${diffSel(c)}${maxSel(c)}</div></details></div></div>`}).join('')||'<p>עוד אין קורסים. מוסיפים במסך "חומר".</p>'}
 function dTopics(){
   $('topics').innerHTML=S.courses.map(c=>{const e=ed===c.id,T=(CFG.tasks||{})[c.id]||{};return`<details id="dt${c.id}" ${cs(c.id)} ${e?'open':''}><summary><span class="hdr"><bdi>${esc(c.n)}</bdi><small><bdi>${c.tp.filter(t=>t.st).length} מתוך ${c.tp.length} נלמדו</bdi></small></span>${seg(c)}</summary>
   <div class="row" style="margin-block:12px 8px"><button id="ed${c.id}" data-ed="${esc(c.id)}" class="${e?'main':''}">${e?'סיום עריכה':'עריכת הקורס והנושאים'}</button>${c.rec?`<label class="inl">ההקלטה הבאה <input type="number" min="1" max="999" id="rn${c.id}" data-r="n" data-c="${esc(c.id)}" value="${+c.rec.n||''}"></label><label class="inl">מתוך <input type="number" min="1" max="999" id="ro${c.id}" data-r="of" data-c="${esc(c.id)}" value="${+c.rec.of||''}"></label>`:''}</div>
@@ -225,7 +227,8 @@ function dTopics(){
   <div class="te"><label class="full">להוסיף נושאים, אחד בכל שורה<textarea id="ad${c.id}" rows="3" data-keep></textarea></label><div class="row full"><button data-add="${esc(c.id)}" class="main">הוסף נושאים</button>${c.rec?`<button data-rec="${esc(c.id)}">אני לא לומד מהקלטות</button>`:`<button data-rec="${esc(c.id)}">אני לומד מהרצאות מוקלטות</button>`}<button data-delc="${esc(c.id)}">מחק קורס</button></div></div>`
   :c.tp.map((t,i)=>`<div class="t"><span>${url(t.u)?`<a href="${esc(t.u)}" target="_blank" rel="noopener">${esc(t.n)}</a>`:esc(t.n)}${T[t.id]&&T[t.id].sum?` <a class="m" href="${esc(T[t.id].sum)}" target="_blank" rel="noopener">סיכום</a>`:''}${t.note?`<br><span class="m">${esc(t.note)}</span>`:''}</span>${stSel(c,t)}<button data-up="${esc(c.id+'|'+t.id)}" ${i?'':'disabled'}>הקדם</button></div>`).join('')||'<p class="m">עוד אין נושאים. לוחצים על "עריכת הקורס והנושאים".</p>'}</details>`}).join('')+'<div class="row gap"><button data-newc>הוסף קורס</button></div>'}
 const stSel=(c,t)=>`<select id="ts${c.id}${t.id}" data-t="${esc(c.id+'|'+t.id)}" data-f="st" data-n aria-label="מצב: ${esc(t.n)}">${ST.map((n,j)=>`<option value="${j}" ${t.st===j?'selected':''}>${n}</option>`).join('')}</select>`;
-const cFields=c=>`<label>שם הקורס<input id="cn${c.id}" data-c="${esc(c.id)}" data-f="n" value="${esc(c.n)}"></label><label>נקודות זכות<input type="number" min="0.5" max="20" step="0.5" id="cr${c.id}" data-c="${esc(c.id)}" data-f="cr" data-n value="${c.cr}"></label>${diffSel(c)}${CFG.tasks&&CFG.tasks[c.id]?'':`<label>סוג הקורס<select id="ck${c.id}" data-c="${esc(c.id)}" data-f="k">${Object.entries(KIND).map(([k,n])=>`<option value="${k}" ${(c.k||'calc')===k?'selected':''}>${n}</option>`).join('')}</select></label>`}${dateIn(c)}`;
+const maxSel=c=>`<label>בשבוע, עד<select id="mx${c.id}" data-c="${esc(c.id)}" data-f="max" data-n>${opt(c.max||0,[[0,'בלי הגבלה'],...[2,3,4,5,6,8,10].map(h=>[h*60,h+' שעות'])])}</select></label>`;
+const cFields=c=>`<label>שם הקורס<input id="cn${c.id}" data-c="${esc(c.id)}" data-f="n" value="${esc(c.n)}"></label><label>נקודות זכות<input type="number" min="0.5" max="20" step="0.5" id="cr${c.id}" data-c="${esc(c.id)}" data-f="cr" data-n value="${c.cr}"></label>${diffSel(c)}${maxSel(c)}${CFG.tasks&&CFG.tasks[c.id]?'':`<label>סוג הקורס<select id="ck${c.id}" data-c="${esc(c.id)}" data-f="k">${Object.entries(KIND).map(([k,n])=>`<option value="${k}" ${(c.k||'calc')===k?'selected':''}>${n}</option>`).join('')}</select></label>`}${dateIn(c)}`;
 const opt=(v,o)=>{const l=o.slice();if(!l.some(x=>x[0]===v))l.push([v,hr(v||0)]);return l.map(([a,n])=>`<option value="${a??''}" ${a===v?'selected':''}>${n}</option>`).join('')};
 const HL=[[60,'שעה'],[90,'שעה וחצי'],[120,'שעתיים'],[180,'3 שעות'],[240,'4 שעות'],[300,'5 שעות'],[400,'6.5 שעות'],[480,'8 שעות']],FR=[[1,'רוב הזמן'],[.5,'בערך חצי'],[0,'לא']];
 const dayBtns=(k,a)=>`<div class="row">${DN.map((n,i)=>`<button id="${k}${i}" data-dy="${k}|${i}" aria-pressed="${a.includes(i)}">${n}</button>`).join('')}</div>`;
