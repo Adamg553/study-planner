@@ -10,7 +10,7 @@ const GEN={
  calc:{learn:'להבין את הרעיון ולעקוב אחרי דוגמה פתורה אחת, צעד אחרי צעד.',prac:'שלושה תרגילים, מהקל לקשה.',exam:'שתי שאלות ממבחנים קודמים, רק עם מה שמותר במבחן.',light:'לכתוב מהזיכרון את הנוסחאות ואת שלבי הפתרון, ואז לבדוק.',sim:'חצי מבחן ישן על שעון, רק עם מה שמותר במבחן. בסוף בודקים מול הפתרון.'},
  code:{learn:'לקרוא את ההסבר, להריץ כל דוגמה, ולשנות בה דבר אחד כדי לראות מה קורה.',prac:'שלושה תרגילים, כתובים ומורצים. קודם לבד, ורק אחר כך מסתכלים בפתרון.',exam:'שאלה אחת ממבחן קודם, בלי עזרה ובלי השלמה אוטומטית.',light:'לקרוא פתרון ישן ולכתוב מה הוא מדפיס לפני שמריצים.',sim:'חצי מבחן ישן על שעון, באותם תנאים כמו במבחן. בסוף מריצים ובודקים.'},
  memo:{learn:'לקרוא את החומר, ולכתוב במילים שלך את הרעיונות המרכזיים בכמה משפטים.',prac:'לענות בכתב על שלוש שאלות בלי להסתכל, ואז להשלים מה שחסר.',exam:'שאלה אחת ממבחן קודם, בתשובה מלאה ועל שעון.',light:'להסביר את הנושא בקול, כאילו לחבר, ולבדוק מה שכחת.',sim:'חצי מבחן ישן על שעון, בתשובות מלאות. בסוף משווים לחומר.'}};
-let S=copy(DEF),off=0,open=null,ref=null,ready=false,timer=0,busy=false,again=false,view='today',sel='',step=0,ed=null,stale=false,R=null,R2=null,w3='',err='',seq=0;
+let S=copy(DEF),off=0,open=null,ref=null,ready=false,timer=0,busy=false,again=false,view='today',sel='',step=0,ed=null,stale=false,R=null,R2=null,w3='',nowO=false,err='',seq=0;
 const uid=p=>p+Date.now().toString(36)+(seq++).toString(36);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const pd=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)},add=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return iso(d)};
@@ -143,7 +143,7 @@ function hold(){const a=document.activeElement,id=a&&a!==document.body&&a.id,kv=
   return()=>{op.forEach(([i,o])=>{const e=$(i);if(e)e.open=o});kv.forEach(([i,v])=>{const e=$(i);if(e)e.value=v});const e=id&&$(id);if(e&&document.activeElement!==e)e.focus({preventScroll:true})}}
 function draw(){
   stale=false;const back=hold(),wiz=CFG.onboard&&!S.setup;
-  document.body.classList.toggle('home',!wiz&&view==='today');$('ttl').textContent=S.title||CFG.title;$('nav').hidden=wiz;
+  $('ttl').textContent=S.title||CFG.title;$('nav').hidden=wiz;
   for(const v of['wizard','today','week','exams','topics','setup'])$('v-'+v).hidden=wiz?v!=='wizard':v!==view;
   $('nav').innerHTML=VIEWS.map(([v,n])=>`<button id="nv-${v}" data-go="${v}" ${v===view?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[v]}</svg>${n}</button>`).join('');
   if(wiz)wizard();else{if(view==='week')week0();R=plan(off);R2=null;({today:dToday,week:dWeek,exams:dExams,topics:dTopics,setup:dSetup})[view]()}
@@ -151,8 +151,8 @@ function draw(){
 const left=c=>{const n=diff(today(),c.exam);return n>1?`<b class="d">${n}</b> ימים`:n===1?'<b class="d">מחר</b>':n===0?'<b class="d">היום</b>':'עבר'};
 const byDate=()=>S.courses.filter(c=>c.exam&&c.exam>=today()).sort((a,b)=>a.exam<b.exam?-1:1);
 function dToday(){const T=today(),N=off?plan(0):R;let nx=null;for(const x of N.days)for(const s of x.sl)if(!nx)nx=s;
-  document.body.style.setProperty('--c',nx?col(course(nx.c)):'#141a26');
-  $('nowBox').innerHTML=nx?`<p class="when">${nx.d===T?(nx.s<=nowMin()?'עכשיו':'הבא היום'):'הבא, ביום '+DN[wd(nx.d)]} <bdi>${hm(nx.s)}–${hm(nx.s+nx.l)}</bdi>${nx.wk?' בעבודה':''}, ${LAB[stage(nx)]}</p><p class="big">${esc(cn(nx.c))}</p><p class="sub">${esc(tt(nx))}</p>${acts(nx,'n')}`:`<p class="big">${S.courses.some(c=>c.tp.length)?'סיימת את מה שתוכנן השבוע':'עוד אין נושאים לשבץ'}</p><p class="sub">${S.courses.some(c=>c.tp.length)?'את השבוע הבא רואים במסך "שבוע".':'מוסיפים נושאים במסך "חומר".'}</p>`;
+  const none=S.courses.some(c=>c.tp.length);
+  $('nowBox').innerHTML=nx?`<div class="nb" ${cs(nx.c)}><button id="nowB" data-now aria-expanded="${nowO}"><span><b>${esc(cn(nx.c))}</b> ${esc(tt(nx))}</span><small>${nx.d===T?(nx.s<=nowMin()?'עכשיו':'הבא היום'):'הבא, יום '+DN[wd(nx.d)]} <bdi>${hm(nx.s)}–${hm(nx.s+nx.l)}</bdi>${nx.wk?' בעבודה':''}, ${LAB[stage(nx)]}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${nowO?`<div class="nd">${acts(nx,'n')}</div>`:''}</div>`:`<p><b>${none?'סיימת את מה שתוכנן השבוע.':'עוד אין נושאים לשבץ.'}</b> ${none?'את השבוע הבא רואים במסך "שבוע".':'מוסיפים נושאים במסך "חומר".'}</p>`;
   const x=N.days.find(x=>x.d===sel)||N.days.find(x=>x.d===T),ex=byDate(),dn=Object.values(N.doneBy).reduce((a,b)=>a+b,0);
   const nx1=ex[0],n=nx1?diff(T,nx1.exam):0;
   $('todayBox').innerHTML=`<section class="w">${nx1?`<button class="nxt" data-go="exams">המבחן הבא: <b>${esc(nx1.n)}</b>, ${n>2?`בעוד ${n} ימים`:['היום','מחר','בעוד יומיים'][n]}</button>`:''}<div class="row" style="margin-bottom:14px"><h2>השבוע שלי</h2><span class="m">נעשו ${hr(dn)} מתוך ${hr(N.tot)}</span></div>${strip(N,x.d,'ht')}${dayHead(x)}${list(x)}</section>`;
@@ -267,14 +267,15 @@ const setDay=(d,o)=>{const n={...day(d),...o};for(const k in n)if(n[k]==null||n[
 const find=k=>[R,...(R2?[R2]:[]),...(off?[plan(0)]:[])].flatMap(r=>r.days).flatMap(x=>x.sl).find(s=>s.key===k);
 function finish(b,adv,x){const c=course(b.c),t=c.tp.find(t=>t.id===b.t),e={id:uid(''),d:b.d,s:b.s,l:b.l,c:b.c,t:b.t,tn:b.vid?tt(b):b.tn,ty:b.ty};if(x)e.x=1;
   if(t){e.pst=t.st;e.ph=t.h||1;e.pp=t.part||0;e.pld=t.ld||'';e.pla=t.last||'';if(b.ty==='new'){t.ld=b.d;t.part=1;if(adv){if(b.vid&&+c.rec.n){e.prn=c.rec.n;c.rec.n=+c.rec.n+1}if((t.h||1)>1){t.H=t.H||t.h;t.h--}else t.st=1}}
-    else if(adv&&b.ty==='prac'&&t.st&&t.st<3)t.st++;t.last=b.d}S.log.push(e);delete S.pins[b.key];open=null;save();toast(`נרשמו ${b.l} דקות ב${c.n}.`)}
+    else if(adv&&b.ty==='prac'&&t.st&&t.st<3)t.st++;t.last=b.d}S.log.push(e);delete S.pins[b.key];open=null;nowO=false;save();toast(`נרשמו ${b.l} דקות ב${c.n}.`)}
 const tOf=q=>{const[a,i]=q.split('|'),c=course(a);return[c,c&&c.tp.find(t=>t.id===i)]};
 
 const seen=()=>{const p=$('pop');if(p){p.focus({preventScroll:true});if(!NAR.matches)p.scrollIntoView({block:'nearest'})}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b){if(open&&view==='week'&&e.target.isConnected&&!e.target.closest('#pop'))shut();return}const q=b.dataset,snap=()=>JSON.stringify(S);
-  if(q.go){sel='';w3='';off=0;go(q.go)}
+  if(q.go){sel='';w3='';off=0;nowO=false;go(q.go)}
   else if(q.ev){off=0;view='week';w3=q.day;open=q.ev;draw();scrollTo(0,0);seen()}
   else if(q.day){sel=q.day;open=null;draw()}
+  else if('now'in q){nowO=!nowO;draw()}
   else if('shut'in q)shut();
   else if('open'in q){if(open===q.open)return shut();open=q.open;draw();seen()}
   else if(q.a==='skip'){S.skip.push(q.k);S.skip=S.skip.slice(-80);delete S.pins[q.k];open=null;save()}
