@@ -20,9 +20,8 @@ summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-
 header{padding-block:14px}header h1{font-size:16px;font-weight:500}#save{margin-inline-start:auto;font-size:13px;opacity:.75}
 /* on the first screen the course colour runs from the top edge */
 body.home header{background:var(--c);color:#fff}
-/* the shift app has to stay rendered to pass shifts on, so its screen is made invisible, not removed */
-#v-shifts[hidden].live{display:block!important;position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1}
-#shApp{height:75vh}
+/* the shift app has to stay rendered to pass shifts on, so it is invisible, not removed */
+#shApp{position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1}
 /* bottom menu */
 #nav{position:fixed;inset-inline:0;bottom:0;z-index:5;display:flex;justify-content:center;background:var(--bg);box-shadow:0 -1px 0 var(--line);padding:6px 4px 8px}
 #nav button{flex:1 1 0;max-width:110px;min-height:56px;padding:2px 0;font-size:13px;display:grid;justify-items:center;align-content:center;gap:2px;color:var(--mute);background:none}
@@ -52,6 +51,7 @@ body.home header{background:var(--c);color:#fff}
 .ev.tiny{padding-block:1px}.ev.tiny span{display:none}
 .nl{height:2px;background:light-dark(#e02424,#ff6b6b);z-index:1}
 .key{gap:6px 16px;margin-top:12px;font-size:14px;color:var(--mute)}.key i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-inline-end:6px;vertical-align:-2px;--c:var(--ink)}
+.ask{background:var(--soft);border-radius:14px;border-inline-start:5px solid #f0a020;padding:14px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}.ask button:not(.main){background:var(--bg)}
 /* one day */
 .dayp{background:var(--soft);border-radius:16px;padding:20px;margin-top:20px}.dayp button,.dayp select,.dayp input{background-color:var(--bg)}.dayp button[aria-pressed=true],.dayp button.main{background:var(--ink)}
 .ag{display:grid;gap:8px;margin-top:16px}.ag .it{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:center}.ag time{font-size:15px;line-height:1.3}.ag time small{display:block;color:var(--mute);font-size:13px}
