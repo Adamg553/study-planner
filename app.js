@@ -115,19 +115,17 @@ function acts(b,w){const i=info(b),id=w+b.key.replace('|','-');
   <div data-box><div class="row acts">${answers(b).map(([a,n],j)=>`<button class="${j?'':'main'}" data-a="${a?'ok':'more'}" data-k="${b.key}">${n}</button>`).join('')}</div>
   <details class="more" id="mo${id}"><summary>זמן אחר, נושא אחר או דילוג</summary><div class="row"><label class="inl">למדתי <input type="number" id="mn${id}" min="5" max="600" step="5" value="${b.l}" data-keep> דקות</label>
   <label class="inl">להחליף ל <select id="sw${id}" data-pin="${b.key}"><option value="">${b.pin?'בחירת התכנית':'נושא אחר'}</option>${S.courses.map(c=>`<optgroup label="${esc(c.n)}">${[...c.tp,{id:'sim',n:'סימולציה'}].map(t=>`<option value="${esc(c.id+'|'+t.id)}" ${b.pin&&b.c===c.id&&b.t===t.id?'selected':''}>${esc(t.n)}</option>`).join('')}</optgroup>`).join('')}</select></label><button data-a="skip" data-k="${b.key}">לא עכשיו</button></div></details></div>`}
-const blk=b=>`<div class="it"><time>${b.x?'':`<bdi>${hm(b.s)}</bdi>`}<small>${hr(b.l)}${b.wk?', בעבודה':''}</small></time>`+(b.dn?`<div class="b done"><div><b>${esc(cn(b.c))}</b><br>${esc(b.tn)}</div><button data-undo="${esc(b.id)}">בטל</button></div>`:
-  `<button class="b ${b.ty}" ${cs(b.c)} id="bl${b.key}" data-open="${b.key}" aria-expanded="${open===b.key}"><b>${esc(cn(b.c))}</b><span>${esc(tt(b))}</span><span>${LAB[stage(b)]}${b.pin?', בחירה שלך':''}</span></button>${open===b.key?`<div class="det">${acts(b,'w')}</div>`:''}`)+'</div>';
-/* the week as a timetable: a column per day, blocks placed by the clock */
-function grid(N,sel){const T=today();let lo=1440,hi=0;const see=(a,b)=>{lo=Math.min(lo,a);hi=Math.max(hi,b)};
-  const D=N.days.map(x=>{const sh=span(shf(x.d)),ev=[...x.done.map(e=>({...e,dn:1})),...x.sl],ex=examsOn(x.d),cl=att(x.d)?cls(x.d):[];ev.forEach(e=>see(e.s,e.s+e.l));if(sh)see(sh[0],Math.min(1440,sh[1]));cl.forEach(c=>see(c.s,c.e));ex.forEach(c=>see(c.et||540,(c.et||540)+180));return{x,sh,ev,ex,cl}});
-  if(lo>=hi){lo=540;hi=1320}lo=Math.floor(lo/60)*60;hi=Math.ceil(hi/60)*60;const at=(a,b)=>`top:calc(var(--h)*${(a-lo)/60});height:calc(var(--h)*${(Math.min(b,hi)-a)/60})`,n=(hi-lo)/60,nm=nowMin();
-  return`<div class="tt" style="--n:${n}"><span></span>${D.map(({x})=>`<button class="hd ${x.d===T?'now':''} ${x.d===sel?'on':''}" id="${sel?'hw':'ht'}${x.d}" data-day="${x.d}" aria-label="יום ${DN[wd(x.d)]} ${pd(x.d).getDate()}.${pd(x.d).getMonth()+1}"><b class="l">${DN[wd(x.d)]}</b><b class="sm">${'אבגדהוש'[wd(x.d)]}׳</b><span>${pd(x.d).getDate()}.${pd(x.d).getMonth()+1}</span></button>`).join('')}
-  <div class="hrs" aria-hidden="true">${Array.from({length:Math.ceil(n/3)},(_,i)=>i?`<span style="top:calc(var(--h)*${i*3})">${(lo/60+i*3)%24}</span>`:'').join('')}</div>
-  ${D.map(({x,sh,ev,ex,cl})=>`<div class="dc ${x.d<T?'past':''}">${sh&&sh[0]<hi?`<div class="sh" style="${at(sh[0],sh[1])}"></div>`:''}${cl.map(c=>`<div class="sh" style="${at(c.s,c.e)}" title="${esc(c.n)}"></div>`).join('')}${isOff(x.d)&&!ev.length?'<div class="off">חופש</div>':''}
-   ${ex.map(c=>`<button class="ev exm" data-day="${x.d}" style="${at(c.et||540,(c.et||540)+180)}"><b>מבחן</b><span>${esc(c.n)}</span></button>`).join('')}
-   ${ev.sort((a,b)=>a.s-b.s).map(e=>`<button class="ev ${e.dn?'done':e.ty} ${e.l<60?'tiny':''}" data-day="${x.d}" ${e.dn?'':`data-ev="${e.key}"`} style="--c:${col(course(e.c))};${at(e.s,e.s+e.l)}" aria-label="${esc(`${DN[wd(x.d)]} ${hm(e.s)}, ${cn(e.c)}, ${e.dn?e.tn:tt(e)}`)}"><b>${esc(cn(e.c))}</b><span>${esc(e.dn?e.tn:tt(e))}</span></button>`).join('')}
-   ${x.d===T&&nm>lo&&nm<hi?`<div class="nl" style="top:calc(var(--h)*${(nm-lo)/60})"></div>`:''}</div>`).join('')}</div>`}
-const KEY='<div class="row key"><span><i class="new"></i>חומר חדש</span><span><i class="prac"></i>תרגול</span><span><i class="light"></i>חזרה קלה</span><span><i class="done"></i>נעשה</span><span><i style="background:repeating-linear-gradient(135deg,var(--mute) 0 2px,transparent 2px 5px)"></i>עבודה ושיעורים</span></div>';
+/* the week is a strip of seven dates, and only the chosen day is listed under it */
+const sd=d=>`${pd(d).getDate()}.${pd(d).getMonth()+1}`;
+const strip=(N,sel,id)=>`<div class="bs">${N.days.map(({d})=>`<button id="${id}${d}" data-day="${d}" class="${d<today()?'past':''}" aria-pressed="${d===sel}" aria-label="יום ${DN[wd(d)]} ${sd(d)}"><span>${d===today()?'היום':'אבגדהוש'[wd(d)]+'׳'}</span><b>${pd(d).getDate()}</b></button>`).join('')}</div>`;
+function dayHead(x,full){const d=x.d,s=shf(d),c=att(d)?cls(d):[],l=[...x.done,...x.sl].reduce((a,e)=>a+e.l,0),m=[];
+  if(full){if(isOff(d))m.push('חופש');if(s)m.push(`${esc(s.n)} <bdi>${hm(s.s)}–${hm(s.e)}</bdi>`);if(c.length)m.push(`שיעורים <bdi>${hm(Math.min(...c.map(k=>k.s)))}–${hm(Math.max(...c.map(k=>k.e)))}</bdi>`)}
+  if(l)m.push(hr(l)+' למידה');return`<div class="bh"><h3>${d===today()?'היום, ':''}יום ${DN[wd(d)]} ${dm(d)}</h3><span class="m">${m.join(', ')}</span></div>`}
+/* w: the week screen, where a block opens in place and a finished one can be undone. On the first screen a tap leads there */
+const blk=(b,w)=>{const o=w&&!b.dn&&open===b.key,at=b.dn?'':w?`id="bl${b.key}" data-open="${b.key}" aria-expanded="${o}"`:`id="tb${b.key}" data-day="${b.d}" data-ev="${b.key}"`,
+  inn=`<time>${b.x?'':`<bdi>${hm(b.s)}</bdi>`}<small>${b.l} דק׳</small></time><i></i><span><b>${esc(cn(b.c))}</b><br>${esc(b.dn?b.tn:tt(b))}${b.pin?'<small>בחירה שלך</small>':''}</span>`;
+  return b.dn?`<div class="it dn" ${cs(b.c)}>${inn}${w?`<button data-undo="${esc(b.id)}">בטל</button>`:'<em>נעשה</em>'}</div>`:`<button class="it" ${cs(b.c)} ${at}>${inn}<em>${LAB[stage(b)]}</em></button>${o?`<div class="det">${acts(b,'w')}</div>`:''}`};
+const list=(x,w)=>`<div class="bl">${examsOn(x.d).map(c=>exam(x.d,c)).join('')}${[...x.done.map(e=>({...e,dn:1})),...x.sl].sort((a,b)=>a.s-b.s).map(b=>blk(b,w)).join('')||`<p class="m">${isOff(x.d)?'חופש. בלי למידה.':x.d<today()?'לא סומנה למידה ביום הזה.':'אין זמן פנוי מתאים. מנוחה.'}</p>`}</div>`;
 const seg=c=>`<div class="seg" aria-hidden="true">${[...c.tp].sort((a,b)=>b.st-a.st).map(t=>`<i class="s${t.st}"></i>`).join('')}</div>`;
 
 /* screens */
@@ -150,8 +148,8 @@ const byDate=()=>S.courses.filter(c=>c.exam&&c.exam>=today()).sort((a,b)=>a.exam
 function dToday(){const T=today(),N=off?plan(0):R;let nx=null;for(const x of N.days)for(const s of x.sl)if(!nx)nx=s;
   document.body.style.setProperty('--c',nx?col(course(nx.c)):'#141a26');
   $('nowBox').innerHTML=nx?`<p class="when">${nx.d===T?(nx.s<=nowMin()?'עכשיו':'הבא היום'):'הבא, ביום '+DN[wd(nx.d)]} <bdi>${hm(nx.s)}–${hm(nx.s+nx.l)}</bdi>${nx.wk?' בעבודה':''}, ${LAB[stage(nx)]}</p><p class="big">${esc(cn(nx.c))}</p><p class="sub">${esc(tt(nx))}</p>${acts(nx,'n')}`:`<p class="big">${S.courses.some(c=>c.tp.length)?'סיימת את מה שתוכנן השבוע':'עוד אין נושאים לשבץ'}</p><p class="sub">${S.courses.some(c=>c.tp.length)?'את השבוע הבא רואים במסך "שבוע".':'מוסיפים נושאים במסך "חומר".'}</p>`;
-  const ex=byDate(),dn=Object.values(N.doneBy).reduce((a,b)=>a+b,0);
-  $('todayBox').innerHTML=`<section class="w"><div class="row" style="margin-bottom:14px"><h2>השבוע שלי</h2><span class="m">נעשו ${hr(dn)} מתוך ${hr(N.tot)}</span></div>${grid(N)}${KEY}</section>${ex.length?`<div class="band" style="--k:${ex.length}">${ex.map(c=>`<button data-go="exams" ${cs(c.id)}><b>${diff(T,c.exam)}</b><span>${diff(T,c.exam)===1?'יום':'ימים'}</span><span class="n">${esc(c.n)}</span></button>`).join('')}</div>`:''}`;
+  const x=N.days.find(x=>x.d===sel)||N.days.find(x=>x.d===T),ex=byDate(),dn=Object.values(N.doneBy).reduce((a,b)=>a+b,0);
+  $('todayBox').innerHTML=`<section class="w"><div class="row" style="margin-bottom:14px"><h2>השבוע שלי</h2><span class="m">נעשו ${hr(dn)} מתוך ${hr(N.tot)}</span></div>${strip(N,x.d,'ht')}${dayHead(x,1)}${list(x)}</section>${ex.length?`<div class="band" style="--k:${ex.length}">${ex.map(c=>`<button data-go="exams" ${cs(c.id)}><b>${diff(T,c.exam)}</b><span>${diff(T,c.exam)===1?'יום':'ימים'}</span><span class="n">${esc(c.n)}</span></button>`).join('')}</div>`:''}`;
   const lc=$('lc').value;$('lc').innerHTML=S.courses.map(c=>`<option value="${esc(c.id)}">${esc(c.n)}</option>`).join('');if(course(lc))$('lc').value=lc;fillT()}
 const exam=(d,c)=>`<div class="ex" ${cs(c.id)}><b>מבחן: ${esc(c.n)}</b> <bdi>${hm(c.et||540)}</bdi>${warn(d,c)}</div>`;
 function dWeek(){const T=today();
@@ -159,11 +157,11 @@ function dWeek(){const T=today();
   $('wkS').textContent=`${hr(R.tot)} למידה, מתוכן ${hr(Object.values(R.doneBy).reduce((a,b)=>a+b,0))} כבר נעשו.`+(S.wm==='shift'&&!R.days.some(x=>shf(x.d))?' לא הוזנו משמרות לשבוע הזה.':'')+(R.days.some(x=>isOff(x.d))?'':' עוד לא סומן יום חופש.');
   const L=shLine();if(L)$('wkS').insertAdjacentHTML('beforeend','<br>'+esc(L));
   if(!R.days.some(x=>x.d===sel))sel=off===0?T:R.st;
-  const x=R.days.find(x=>x.d===sel),D=day(sel),w=wd(sel),c=cls(sel),s=D.shift,known=s&&Object.keys(SH).find(n=>SH[n][0]===s.s&&SH[n][1]===s.e),of=isOff(sel),all=[...x.done.map(e=>({...e,dn:1})),...x.sl].sort((a,b)=>a.s-b.s);
-  $('week').innerHTML=asks()+grid(R,sel)+KEY+`<div class="dayp"><h3>יום ${DN[w]} ${dm(sel)}</h3><div class="row" style="margin-top:12px">
+  const x=R.days.find(x=>x.d===sel),D=day(sel),w=wd(sel),c=cls(sel),s=D.shift,known=s&&Object.keys(SH).find(n=>SH[n][0]===s.s&&SH[n][1]===s.e),of=isOff(sel);
+  $('week').innerHTML=asks()+strip(R,sel,'hw')+dayHead(x)+`<div class="row gap">
     ${S.wm==='shift'?`<select id="sh${sel}" data-sh="${sel}" aria-label="משמרת"><option value="">בלי משמרת</option>${Object.keys(SH).map(n=>`<option value="${n}" ${n===known?'selected':''}>${n} ${hm(SH[n][0])}–${hm(SH[n][1])}</option>`).join('')}<option value="cust" ${s&&!known?'selected':''}>שעות אחרות</option></select>${s&&!known?`<input type="time" id="ss${sel}" data-ss="${sel}" value="${hm(s.s)}" aria-label="התחלה"><input type="time" id="se${sel}" data-se="${sel}" value="${hm(s.e)}" aria-label="סיום">`:''}`:''}
     <button id="of${sel}" data-off="${sel}" aria-pressed="${of}">יום חופש</button>${S.wm==='fixed'&&S.job.days.includes(w)?`<button id="nw${sel}" data-nw="${sel}" aria-pressed="${!D.nw}">עובד</button>`:''}${c.length?`<button id="at${sel}" data-att="${sel}" aria-pressed="${!!att(sel)}">הולך לשיעורים</button><span class="m">${c.map(c=>`${esc(c.n)} <bdi>${hm(c.s)}–${hm(c.e)}</bdi>`).join(', ')}</span>`:''}</div>
-    <div class="ag">${examsOn(sel).map(c=>exam(sel,c)).join('')}${all.map(blk).join('')||`<p class="m">${of?'חופש. בלי למידה.':sel<T?'לא סומנה למידה ביום הזה.':'אין זמן פנוי מתאים. מנוחה.'}</p>`}</div></div>`}
+    ${list(x,1)}`}
 /* a shift that was changed by hand here and then changed in the schedule too: the user decides */
 const asks=()=>Object.keys(conf).sort().map(d=>`<div class="ask"><div><b>יום ${DN[wd(d)]} ${dm(d)}: המשמרת השתנתה בסידור</b><br>בסידור: <bdi>${esc(shTxt(conf[d]))}</bdi><br>אצלך: <bdi>${esc(shTxt(day(d).shift))}</bdi></div><div class="row"><button class="main" data-take="${d}">לפי הסידור</button><button data-mine="${d}">להשאיר את שלי</button></div></div>`).join('');
 /* readiness: a topic counts 35% once learned, 70% once practised, 100% when closed */
@@ -234,8 +232,9 @@ function finish(b,adv,x){const c=course(b.c),t=c.tp.find(t=>t.id===b.t),e={id:ui
 const tOf=q=>{const[a,i]=q.split('|'),c=course(a);return[c,c&&c.tp.find(t=>t.id===i)]};
 
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const q=b.dataset,snap=()=>JSON.stringify(S);
-  if(q.go){if(q.go==='week')sel='';go(q.go)}
-  else if(q.day){const home=view!=='week';if(home){off=0;view='week'}sel=q.day;open=q.ev||null;draw();const d=document.querySelector('.dayp');if(d)d.scrollIntoView({block:home||innerWidth<=640?'start':'nearest'})}
+  if(q.go){sel='';go(q.go)}
+  else if(q.ev){off=0;view='week';sel=q.day;open=q.ev;draw();const d=$('bl'+q.ev);if(d)d.scrollIntoView({block:'center'})}
+  else if(q.day){sel=q.day;open=null;draw()}
   else if('open'in q){open=open===q.open?null:q.open;draw()}
   else if(q.a==='skip'){S.skip.push(q.k);S.skip=S.skip.slice(-80);delete S.pins[q.k];open=null;save()}
   else if(q.a){const s=find(q.k),i=b.closest('[data-box]').querySelector('input'),l=Math.round(+i.value);if(!s)return draw();if(!(l>=5&&l<=600)){i.focus();return toast('כמה דקות למדת? מספר בין 5 ל-600.')}i.value=i.defaultValue;finish({...s,l},q.a==='ok')}
